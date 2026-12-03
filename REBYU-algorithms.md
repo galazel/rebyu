@@ -23,9 +23,9 @@ Corbett & Anderson (1995). Tracks the probability that a learner knows one lesso
 | Parameter | Default | Meaning |
 |---|---|---|
 | `prior` | 0.30 | assumed chance of knowing it before any evidence |
-| `guess` | 0.25 | chance of answering right **without** knowing (4-option MCQ) |
+| `guess` | 0.25 (0.02 typed answers) | chance of answering right **without** knowing (4-option MCQ; a typed answer cannot be guessed) |
 | `slip` | 0.10 | chance of answering wrong **while** knowing (misread, typo) |
-| `learn` | 0.08 | chance of picking it up by attempting the question |
+| `learn` | 0.02 (0.0125–0.03 by assessment type) | chance of picking it up by attempting the question; set from the pilot data, where every trained model agreed on 0.011–0.018 |
 | `forget` | 0.03 | chance of losing it between attempts (the Java in-session copy uses 0) |
 
 Defined in `python-backend/app/core/config.py:186` as `fallback_*`, and mirrored in
@@ -91,10 +91,10 @@ The model's prediction before seeing the answer.
 top       = 0.30 × 0.90 = 0.27
 bottom    = 0.27 + (0.70 × 0.25) = 0.445
 posterior = 0.27 / 0.445 = 0.61
-mastery   = 0.61 × 0.97 + (0.39 × 0.08) = 0.62
+mastery   = 0.61 × 0.97 + (0.39 × 0.02) = 0.60
 ```
 
-**0.30 → 0.62**
+**0.30 → 0.60**
 
 **Wrong answer**
 
@@ -102,19 +102,19 @@ mastery   = 0.61 × 0.97 + (0.39 × 0.08) = 0.62
 top       = 0.30 × 0.10 = 0.03
 bottom    = 0.03 + (0.70 × 0.75) = 0.555
 posterior = 0.03 / 0.555 = 0.054
-mastery   = 0.054 × 0.97 + (0.946 × 0.08) = 0.13
+mastery   = 0.054 × 0.97 + (0.946 × 0.02) = 0.07
 ```
 
-**0.30 → 0.13**
+**0.30 → 0.07**
 
 **Half marks (score = 0.5)**
 
 ```
 posterior = 0.5 × 0.61 + 0.5 × 0.054 = 0.33
-mastery   = 0.33 × 0.97 + (0.67 × 0.08) = 0.37
+mastery   = 0.33 × 0.97 + (0.67 × 0.02) = 0.33
 ```
 
-**0.30 → 0.37**
+**0.30 → 0.33**
 
 A wrong answer moves mastery further than a right one. That is correct: with a 25%
 guess rate a single right answer is weak evidence, while with only a 10% slip rate a
@@ -155,7 +155,7 @@ record ItemParams(double a, double b, double c)
 |---|---|---|---|
 | **a** | discrimination — how sharply the item separates strong from weak | 0.2 – 4.0 | 1.0 |
 | **b** | difficulty, on the same scale as θ | −4.0 – 4.0 | see below |
-| **c** | guessing floor | 0.0 – 0.5 | 0.0 |
+| **c** | guessing floor | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0 typed or multiple-answer |
 
 ```java
 DIFFICULTY_EASY    = -1.5
@@ -164,6 +164,12 @@ DIFFICULTY_HARD    =  1.5
 ```
 
 Critical-thinking items are given a higher discrimination.
+
+The label defaults above are only a starting point. `ItemCalibrationService` runs every
+night (or on demand at `POST /api/admin/adaptive/calibrate-difficulty`) and measures
+each question's b from learners' answers once it has 5 or more; the measured value is
+stored in `questions.irt_difficulty` and used instead. At 30 or more answers the
+EASY / AVERAGE / HARD label itself is corrected (edges at ±0.75).
 
 ## The ability scale
 
@@ -322,7 +328,7 @@ same achievement, and a raw percentage cannot tell them apart. θ accounts for t
 difficulty of the items actually served.
 
 **Why does a wrong answer hurt more than a right answer helps (BKT)?**
-Because `guess` (0.25) is larger than `slip` (0.10). A right answer could be a lucky
+Because `guess` (0.25 for a multiple-choice item) is larger than `slip` (0.10). A right answer could be a lucky
 guess; a wrong answer is much less likely to be a slip, so it is stronger evidence.
 
 **What stops θ running away?**

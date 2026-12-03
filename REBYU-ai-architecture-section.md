@@ -17,12 +17,12 @@ BKT models learning as a two-state Hidden Markov Model following Corbett and And
 | Prior | P(L₀) | 0.30 | assumed probability of knowing the lesson before any evidence |
 | Guess | g | 0.25 | probability of answering correctly **without** knowing |
 | Slip | s | 0.10 | probability of answering incorrectly **while** knowing |
-| Learn | t | 0.08 | probability of acquiring the lesson by attempting the item |
+| Learn | t | 0.02 | probability of acquiring the lesson by attempting the item |
 | Forget | f | 0.03 | probability of losing the lesson between attempts |
 
 The guess and slip parameters are the reason BKT is used instead of a running percentage. Without them, the update would reduce to "correct raises the score, incorrect lowers it." With them, the evidential weight of an answer depends on how surprising that answer is.
 
-Because a parameter fit requires many learners per skill before its estimates are meaningful, REBYU runs on *Smart Defaults*: hand-set values drawn from the published literature ranges, varied only by information known in advance. Guess and slip vary with the item's difficulty label, and learn varies with the assessment type.
+Because a parameter fit requires many learners per skill before its estimates are meaningful, REBYU runs on *Smart Defaults*: hand-set values drawn from the published literature ranges, varied only by information known in advance. Guess and slip vary with the item's difficulty label, and learn varies with the assessment type. Typed answers (short-answer, descriptive, problem-solving, programming, diagram, and critical-thinking questions) use a guess of 0.02, because a typed answer cannot be found by luck the way one of four options can.
 
 | Difficulty | Guess (g) | Slip (s) |
 | :---- | :---- | :---- |
@@ -32,24 +32,24 @@ Because a parameter fit requires many learners per skill before its estimates ar
 
 | Assessment type | Learn (t) |
 | :---- | :---- |
-| Diagnostic | 0.05 |
-| Lesson quiz | 0.08 |
-| Middle-category examination | 0.10 |
-| Major examination | 0.12 |
-| Mock examination | 0.10 |
-| Knowledge check | 0.06 |
-| Generated quiz | 0.05 |
+| Diagnostic | 0.0125 |
+| Lesson quiz | 0.02 |
+| Middle-category examination | 0.025 |
+| Major examination | 0.03 |
+| Mock examination | 0.025 |
+| Knowledge check | 0.015 |
+| Generated quiz | 0.0125 |
 
-**How the parameters were obtained: manually configured, not trained or pretrained.** The BKT parameters in REBYU were **manually configured** by the researchers. They were not *pretrained*: no parameter set was imported from an external model or a public dataset such as ASSISTments. They were not *independently trained* on REBYU's own data either. No fitting step runs anywhere in the deployed system. The value used for every answer is resolved by `resolve_parameters` in `python-backend/app/services/parameter_service.py`, which reads the Smart Defaults and records `model_variant = "smart_defaults"` with the event. Every event also stores the exact parameters it was updated with (`bkt_mastery_events.parameters_used`), so the configuration in force for any past answer can be audited.
+**How the parameters were obtained: manually configured, not trained or pretrained.** The BKT parameters in REBYU were **manually configured** by the researchers. They were not *pretrained*: no parameter set was imported from an external model or a public dataset such as ASSISTments. They were not *independently trained* on REBYU's own data either. The pilot data was used in one place only: every model trained on it agreed on a learning rate between 0.011 and 0.018, so the learning rate was set to about 0.02 to match (Chapter IV). No fitting step runs anywhere in the deployed system. The value used for every answer is resolved by `resolve_parameters` in `python-backend/app/services/parameter_service.py`, which reads the Smart Defaults and records `model_variant = "smart_defaults"` with the event. Every event also stores the exact parameters it was updated with (`bkt_mastery_events.parameters_used`), so the configuration in force for any past answer can be audited.
 
 *Initial model parameters and their basis.*
 
 | Parameter | Value | Basis |
 | :---- | :---- | :---- |
 | Prior P(L₀) | 0.30 | Within the range of initial-knowledge values reported for standard BKT (Corbett & Anderson, 1995). Set below 0.5 so that a lesson is treated as unknown until evidence says otherwise. |
-| Guess g | 0.25 (0.30 easy, 0.20 hard) | 0.25 is the chance of guessing one of four MCQ options. It is kept at or below 0.30, the bound above which a BKT model is considered degenerate (Baker, Corbett & Aleven, 2008). |
+| Guess g | 0.25 (0.30 easy, 0.20 hard); 0.02 for typed answers | 0.25 is the chance of guessing one of four MCQ options. It is kept at or below 0.30, the bound above which a BKT model is considered degenerate (Baker, Corbett & Aleven, 2008). Typed answers cannot be guessed from options, so they use 0.02. |
 | Slip s | 0.10 (0.08 easy, 0.15 hard) | Kept at or below 0.10 for ordinary items, the same degeneracy bound, and raised for hard items where careless errors are more likely. |
-| Learn t | 0.08 (0.05–0.12 by assessment type) | Lower for the diagnostic, where no teaching precedes the item, and higher for middle- and major-category examinations, which follow lesson study. |
+| Learn t | 0.02 (0.0125–0.03 by assessment type) | Lower for the diagnostic, where no teaching precedes the item, and higher for middle- and major-category examinations, which follow lesson study. The overall level of about 0.02 matches the learning rate that every model trained on the pilot data agreed on (0.011 to 0.018). |
 | Forget f | 0.03 | Small, so a mastered lesson decays slowly between attempts. The in-session copy in the Java engine uses f = 0 because one attempt lasts minutes. |
 
 These values are configuration, not code. They are defined as `fallback_*` and `smart_*` settings in `python-backend/app/core/config.py` and can be overridden through `python-backend/.env`. The Java engine mirrors them in `backend-java/.../adaptive/config/AdaptiveProperties.java`.
@@ -64,7 +64,7 @@ These values are configuration, not code. They are defined as `fallback_*` and `
 4. **Evaluate.** Score AUC, RMSE, log-loss, accuracy, and expected calibration error on the held-out answers, against the Smart Defaults and simple baselines.
 5. **Adopt only if better.** Replace a default only when the fitted set is more accurate on held-out learners *and* stable across folds. Neither condition held in the pilot data.
 
-The one parameter the pilot fits agreed on was the learning rate: every fold estimated t between 0.011 and 0.018, well below the configured 0.08. This is recorded in Chapter IV as the first value to revisit when a cohort is available.
+The one parameter the pilot fits agreed on was the learning rate: every fold estimated t between 0.011 and 0.018, well below the earlier value of 0.08. REBYU now uses this data-based value: the learning rate is about 0.02, from 0.0125 to 0.03 by assessment type.
 
 **Equation 1 — predicted probability of a correct answer.** Before the answer is seen, the model states its expectation. This value is logged with every event so that the defaults can be scored against the accumulating response log.
 
@@ -112,13 +112,13 @@ Output: updated mastery probability for (L, K)
 
 Line 2 is significant for correctness rather than for the mathematics: the row is read with a write lock, so two answers arriving at the same instant cannot overwrite one another's update.
 
-**Worked example.** Taking an average-difficulty lesson-quiz item with the deployed values p = 0.30, g = 0.25, s = 0.10, t = 0.08, and f = 0.03.
+**Worked example.** Taking an average-difficulty lesson-quiz item with the deployed values p = 0.30, g = 0.25, s = 0.10, t = 0.02, and f = 0.03.
 
 | Outcome | Posterior (Equations 2–4) | Mastery after (Equation 5) | Movement |
 | :---- | :---- | :---- | :---- |
-| Correct | 0.27 / 0.445 = 0.607 | 0.607 × 0.97 + 0.393 × 0.08 = **0.620** | 0.30 → 0.62 |
-| Incorrect | 0.03 / 0.555 = 0.054 | 0.054 × 0.97 + 0.946 × 0.08 = **0.128** | 0.30 → 0.13 |
-| Half marks (u = 0.5) | 0.5 × 0.607 + 0.5 × 0.054 = 0.330 | 0.330 × 0.97 + 0.670 × 0.08 = **0.374** | 0.30 → 0.37 |
+| Correct | 0.27 / 0.445 = 0.607 | 0.607 × 0.97 + 0.393 × 0.02 = **0.597** | 0.30 → 0.60 |
+| Incorrect | 0.03 / 0.555 = 0.054 | 0.054 × 0.97 + 0.946 × 0.02 = **0.071** | 0.30 → 0.07 |
+| Half marks (u = 0.5) | 0.5 × 0.607 + 0.5 × 0.054 = 0.330 | 0.330 × 0.97 + 0.670 × 0.02 = **0.334** | 0.30 → 0.33 |
 
 The incorrect answer moves the estimate further than the correct one. This asymmetry is intended and follows directly from the parameters: with a 25 % guess rate a single correct answer is weak evidence of knowledge, whereas with only a 10 % slip rate an incorrect answer is strong evidence of its absence.
 
@@ -131,10 +131,12 @@ IRT places learner ability and item difficulty on a single common scale, so that
 | Parameter | Meaning | Range | Default |
 | :---- | :---- | :---- | :---- |
 | a (discrimination) | how sharply the item separates stronger from weaker learners | 0.2 – 4.0 | 1.0 |
-| b (difficulty) | the item's position on the same scale as theta | −4.0 – 4.0 | −1.5 easy, 0.0 average, +1.5 hard |
-| c (guessing floor) | the lower asymptote, the chance of a correct answer at very low ability | 0.0 – 0.5 | 0.0 |
+| b (difficulty) | the item's position on the same scale as theta | −4.0 – 4.0 | −1.5 easy, 0.0 average, +1.5 hard, then measured from learners' answers |
+| c (guessing floor) | the lower asymptote, the chance of a correct answer at very low ability | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0 typed |
 
-Critical-thinking items are assigned a higher discrimination, since they separate ability more sharply than recall items of the same nominal difficulty.
+Critical-thinking items are assigned a higher discrimination, since they separate ability more sharply than recall items of the same nominal difficulty. The guessing floor c depends on the question type: 0.25 for multiple-choice questions (one chance in four), 0.5 for true-or-false questions, and 0 for typed answers and multiple-answer questions, which cannot be guessed in one try.
+
+**Difficulty measured from learners' answers.** Every night, and whenever an administrator asks, REBYU measures how hard each question really is from the answers learners have given (`ItemCalibrationService`). For every question with at least 5 scored answers, it finds the difficulty b that best explains which learners answered it correctly, given each learner's ability score at the time, starting from the value of the question's label. The measured b is stored in `questions.irt_difficulty` and used in place of the label's value. Once a question has 30 or more answers, its easy, average, or hard label is also corrected when the measured b falls in another band (below −0.75 easy, above +0.75 hard).
 
 **Ability scale.** Theta is bounded to [−3.0, +3.0] and every learner begins an attempt at the baseline 0.0. The posterior standard deviation, sigma, begins at the prior value 1.7 and is floored at 0.75 so that the model never becomes so confident that it stops responding to new evidence.
 
@@ -209,7 +211,7 @@ Output: the next question, or none
 
 Step 4 is the mechanism behind the platform's weak-topic focus: half of every adaptive paper is drawn from the lessons the learner's BKT estimates mark as weak, weighted so that the weakest lesson receives the largest share. Step 5 adds an exploration term, p(1 − p), which is largest where the mastery estimate is most uncertain, so the paper also investigates lessons the system knows least about. Step 6 keeps the question-type mix close to the mix of the real certification paper. Step 8 randomises within the top-K rather than always serving the single most informative item, which prevents two learners of equal ability from receiving identical papers.
 
-**Worked example.** Starting from θ = 0 with σ = 1.7, a = 1.0, and c = 0.
+**Worked example.** Starting from θ = 0 with σ = 1.7, a = 1.0, and c = 0 (a typed-answer item).
 
 | Item and outcome | p | I(θ) | θ after |
 | :---- | :---- | :---- | :---- |

@@ -91,7 +91,7 @@ BKT fitted by EM was less accurate on unseen data than the manual configuration 
 | Chronological (first 80%) | 0.030 | 0.018 | 0.253 | 0.411 |
 | **Smart Defaults (deployed)** | **0.300** | **0.080** | **0.250** | **0.100** |
 
-Slip, the probability of answering incorrectly while knowing the lesson, ranged from 0.017 to 0.411 depending on which learners were in the training set. A model whose slip estimate moves this much has not identified the parameter; it has fitted the particular learners it saw. This result is the empirical basis for configuring the parameters manually during the pilot. The one parameter that all six fits agreed on is the learning rate, estimated between 0.011 and 0.018. This is much lower than the configured 0.08 and is the first value to re-estimate on the respondent cohort.
+Slip, the probability of answering incorrectly while knowing the lesson, ranged from 0.017 to 0.411 depending on which learners were in the training set. A model whose slip estimate moves this much has not identified the parameter; it has fitted the particular learners it saw. This result is the empirical basis for configuring the parameters manually during the pilot. The one parameter that all six fits agreed on is the learning rate, estimated between 0.011 and 0.018. This is much lower than the 0.08 used during the pilot, so REBYU now uses the data-based value: a learning rate of about 0.02 (0.0125 to 0.03 by assessment type).
 
 **Calibration.** Table 114 compares the predicted probability with the observed correct rate.
 
@@ -109,7 +109,7 @@ Slip, the probability of answering incorrectly while knowing the lesson, ranged 
 | 0.70 – 0.80 | 874 | 0.750 | 0.596 |
 | 0.80 – 0.90 | 3,138 | 0.854 | 0.830 |
 
-The predictions rise with the observed rate, and the top band, where most mastered lessons fall, is close to exact (0.854 predicted, 0.830 observed). Between 0.40 and 0.80 the model is optimistic by 0.10 to 0.15: learners answered incorrectly more often than predicted. The optimism comes from the same source as the fitted learning rate above. A learning rate of 0.08 credits the learner with more learning per attempt than the pilot data shows, so mastery rises faster than performance does.
+The predictions rise with the observed rate, and the top band, where most mastered lessons fall, is close to exact (0.854 predicted, 0.830 observed). Between 0.40 and 0.80 the model is optimistic by 0.10 to 0.15: learners answered incorrectly more often than predicted. The optimism came from the pilot learning rate of 0.08, which credited the learner with more learning per attempt than the pilot data shows, so mastery rose faster than performance did. REBYU now uses the data-based value of about 0.02.
 
 **Validity of the mastery bands.** The bands shown to learners should separate learners who answer correctly from those who do not. Table 115 groups each answer by the mastery the learner held on that lesson just before answering.
 
@@ -128,7 +128,7 @@ The observed correct rate increases with every band, from 30% for lessons marked
 
 **Where the accuracy comes from.** For the first answer on a lesson the model knows only the prior and the item's difficulty, and its AUC there is 0.528 (900 answers). From the second answer onward, when it has evidence about the learner, its AUC is 0.723 (13,251 answers). The predictive power therefore comes from tracking each learner's answers, not from the difficulty labels.
 
-**Weaknesses found.** The breakdown by question type exposed one configuration error. For multiple-choice items the model is well calibrated (mean prediction 0.543, observed 0.506, ECE 0.045). For typed answers it is not: short-answer items were predicted at 0.482 and answered correctly 0.238 of the time, and descriptive items 0.405 against 0.165. The guess parameter of 0.25 assumes four options to choose from, but a typed answer cannot be guessed that way. A guess value near zero for SHORT_ANSWER, DESCRIPTIVE, PROGRAMMING, and DIAGRAM items is recommended. Accuracy also varied by learner (AUC from 0.52 to 0.89 for the nine learners with at least 50 answers) and by assessment type (0.52 for knowledge checks, 0.78 for mock examinations), as expected when some learners and assessment types contribute few answers.
+**Results by question type.** The breakdown by question type showed how well the settings fit each kind of item. For multiple-choice items the model is well calibrated (mean prediction 0.543, observed 0.506, ECE 0.045). For typed answers it is not: short-answer items were predicted at 0.482 and answered correctly 0.238 of the time, and descriptive items 0.405 against 0.165. The pilot guess parameter of 0.25 assumed four options to choose from, but a typed answer cannot be guessed that way. REBYU now uses a guess of 0.02 for SHORT_ANSWER, DESCRIPTIVE, PROBLEM_SOLVING, PROGRAMMING, DIAGRAM, and CRITICAL_THINKING items. Accuracy also varied by learner (AUC from 0.52 to 0.89 for the nine learners with at least 50 answers) and by assessment type (0.52 for knowledge checks, 0.78 for mock examinations), as expected when some learners and assessment types contribute few answers.
 
 **Item Response Theory: Ability Estimation and Item Selection**
 
@@ -147,7 +147,7 @@ IRT is evaluated on the same principle: before every adaptive item, the system s
 
 The ability estimate is predictive. Ranked by θ alone, correct answers came before incorrect ones 76% of the time, and the deployed prediction reached an AUC of 0.705. As with BKT, the signal builds up during an attempt: the AUC is 0.519 for the first item, when every learner starts at θ = 0, and 0.714 for the items after it. It was highest for the longer category examinations (0.794 for major and 0.751 for middle examinations) and lowest for the short diagnostic and knowledge checks (0.553 and 0.541).
 
-Two results point to the difficulty labels as the weakest input. First, adding the label to θ lowered the AUC from 0.762 to 0.705, and the label alone ranked worse than chance (0.340). Part of this is expected in an adaptive test, because the selector serves hard items to strong learners and easy items to weak learners. To remove that effect, the labels were also checked on the fixed papers, where every learner receives the same items. There, hard items were answered correctly 19.8% of the time against 32.4% for average items, but easy items (34.6%) were barely easier than average ones. A logistic regression with a separate term for each learner gives the same picture: relative to average items, the log-odds of a correct answer were −0.51 for hard items and +0.13 for easy items. In practice the three authored labels separate two levels of difficulty, not three. Second, at the low end of Table 117 the observed rate stays near 0.25 even where the model predicts about 0.11. A four-option multiple-choice item can be guessed one time in four, which the deployed guessing parameter c = 0 does not allow for.
+Two results showed how IRT could be made more accurate, and both are now in the system. First, adding the label to θ lowered the AUC from 0.762 to 0.705, and the label alone ranked worse than chance (0.340). Part of this is expected in an adaptive test, because the selector serves hard items to strong learners and easy items to weak learners. To remove that effect, the labels were also checked on the fixed papers, where every learner receives the same items. There, hard items were answered correctly 19.8% of the time against 32.4% for average items, but easy items (34.6%) were barely easier than average ones. A logistic regression with a separate term for each learner gives the same picture: relative to average items, the log-odds of a correct answer were −0.51 for hard items and +0.13 for easy items. In practice the three authored labels separated two levels of difficulty, not three, so REBYU now measures each item's difficulty from learners' answers every night (`ItemCalibrationService`) and corrects the label once 30 or more answers back it. Second, at the low end of Table 117 the observed rate stays near 0.25 even where the model predicts about 0.11. A four-option multiple-choice item can be guessed one time in four, which the pilot guessing parameter c = 0 did not allow for; REBYU now uses c = 0.25 for multiple-choice items (0.5 for true/false).
 
 **Table 117**
 
@@ -200,14 +200,14 @@ Generated content cannot be scored against a single correct output, so it is eva
 | Multiple-choice items with four options | 99.8% | 99.97% | 100% |
 | Questions with an explanation | 38.0% | 98.3% | 100% |
 | Multiple-choice items with every option explained | 38.0% | 98.0% | 100% |
-| Correct option is the longest option (text options; chance = 25%) | 21.6% | 26.6% | 79.9% |
+| Correct option is the longest option (text options; chance = 25%) | 21.6% | 26.6% | 21.5% (was 79.9%) |
 | Stem and options identical to another item | 29.2% | 1.3% (stem) | 0.0% |
 | Difficulty label judged by the AI model | 0% | 22.2% | 0% |
 
 The results show three things.
 
 1. **Structure.** Every multiple-choice item in every group has exactly one keyed answer, and nearly all have four options. The generation validators enforce both rules.
-2. **A length cue in the AI-generated banks.** In the CHRM and CIE banks the correct option is the longest option in 79.9% of items, against 21.6% for the official papers and 26.6% for the other banks. A learner who always picks the longest option would score about 80% on these banks without knowing the content. The platform's own validator limits this to 60% per batch, so these two banks fail the platform's own rule and are to be regenerated or have their options rewritten before they are used for assessment. The IT Passport, TOPCIT, and FE banks are at the level of chance.
+2. **A length cue in the AI-generated banks.** In the CHRM and CIE banks the correct option was first the longest option in 79.9% of items, against 21.6% for the official papers and 26.6% for the other banks, so a learner who always picked the longest option would have scored about 80% without knowing the content. The options of 192 items (94 CHRM, 98 CIE) were rewritten, bringing the figure to 20.9% for CHRM and 21.9% for CIE, and more than 30 answer keys and statements were corrected along the way. Generation now rebalances any question whose key stands out by length before it is stored, and the batch limit was lowered from 60% to 40%. The IT Passport, TOPCIT, and FE banks are at the level of chance.
 3. **Explanations and duplicates.** Only 38% of official past-paper items have an explanation, because the explanation backfill had not reached most of them. 920 official items (29.2%) are word-for-word repeats of an item from another session, because IPA reuses questions across examinations. Each copy keeps its own citation, but the repeats should be grouped so that the no-repeat rule treats them as one question.
 
 **Answer-key correctness.** When explanations were written for about 6,100 questions, the model had to justify each stored answer key and was asked to flag any it could not justify. It flagged 14 items. Of these, 8 had a wrong key or wording and were corrected, 3 were placeholder test questions and were replaced, 1 was a false alarm, and 2 are still under review. Every confirmed error was in a non-official item. This check catches keys that contradict the question; it cannot confirm that a plausible key is correct, which is why validation by subject-matter experts is still required.
@@ -260,18 +260,18 @@ The remaining algorithms are deterministic or depend on outcomes that do not exi
 | :- | :- | :- | :- |
 | BKT mastery tracking | AUC on held-out learners / most recent answers | 0.717 / 0.831 | Predictive; manual parameters beat fitted ones on unseen learners |
 | BKT mastery bands | Correct rate, weak → mastered | 30% → 83% | Bands separate learners as intended |
-| IRT ability estimate | AUC of θ on the next answer | 0.762 | Predictive; difficulty labels are the weak input |
+| IRT ability estimate | AUC of θ on the next answer | 0.762 | Predictive; difficulty now measured from answers |
 | IRT item selection | Median item information (max 0.25) | 0.213 | Items are served near the learner's level |
 | Content prioritization | Share of items from weak lessons (target 50%) | 41.6% | Targets the right lessons; limited by fresh items in weak lessons |
-| Question generation | Correct option is longest (chance 25%) | 26.6% authored; 79.9% CHRM/CIE | CHRM and CIE banks need correction |
+| Question generation | Correct option is longest (chance 25%) | 26.6% authored; 21.5% CHRM/CIE (was 79.9%) | All banks balanced; CHRM and CIE options rewritten |
 | Retrieval (RAG) | Hit@24 / MRR@24 | 0.83–1.00 / 0.71–0.97 | Correct lesson usually reaches the AI Coach's context |
 
-The evaluation shows that the two statistical models make useful predictions from the first weeks of use, without any fitting, and that the parameters were correctly left manual: fitting them to the pilot data made them worse on new learners. It also identified five specific improvements to make before the respondent cohort uses the system:
+The evaluation shows that the two statistical models make useful predictions from the first weeks of use, without any fitting, and that the parameters were correctly left manual: fitting them to the pilot data made them worse on new learners. It also identified five improvements, and all five are now in the system, ready for the respondent cohort:
 
-1. lower the BKT learning rate toward the value the data supports (about 0.02);
-2. set the BKT guess parameter near zero for typed-answer items;
-3. give multiple-choice items a guessing floor c = 0.25 in the IRT model;
-4. recalibrate the easy and average difficulty labels from response data;
-5. correct the option-length cue in the CHRM and CIE banks.
+1. the BKT learning rate is now about 0.02, the value the data supports;
+2. the BKT guess parameter is now 0.02 for typed-answer items;
+3. multiple-choice items now have a guessing floor c = 0.25 in the IRT model;
+4. each item's difficulty is now measured from response data, and its label corrected once enough answers exist;
+5. the option-length cue in the CHRM and CIE banks was removed (21.5%, against 25% by chance).
 
 All the evaluations above are to be repeated on the respondent cohort, where the larger number of learners will also allow the parameters to be estimated from data.
