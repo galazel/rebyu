@@ -20,6 +20,9 @@ class MasteryEventCreate(BaseModel):
     score: float | None = Field(default=None, ge=0.0, le=1.0)
     difficulty_level: Difficulty
     assessment_type: AssessmentType
+    # The question's type, so a typed answer is not credited with a 1-in-4 guess.
+    # Optional: events queued before it existed carry none and use the difficulty's guess.
+    question_type: str | None = Field(default=None, max_length=40)
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     certification_id: int | None = Field(default=None, gt=0)
@@ -33,6 +36,11 @@ class MasteryEventCreate(BaseModel):
     @classmethod
     def uppercase(cls, value: object) -> object:
         return str(value).strip().upper().replace("-", "_").replace(" ", "_")
+
+    @field_validator("question_type", mode="before")
+    @classmethod
+    def uppercase_type(cls, value: object) -> object:
+        return None if value is None else str(value).strip().upper() or None
 
 
 class MasteryEventBatchCreate(BaseModel):

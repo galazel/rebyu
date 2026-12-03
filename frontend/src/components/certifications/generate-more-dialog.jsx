@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -18,6 +18,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Textarea } from "@/components/ui/textarea"
+import { documentsProvenanceProblem, toProvenancePayload } from "@/lib/document-provenance.js"
 import { DocumentUploadStep } from "@/components/certifications/document-upload-step.jsx"
 import { QuestionTypeChoice } from "@/components/certifications/question-type-choice.jsx"
 import { ReviewModeChoice, SectionHeading } from "@/components/certifications/certification-form-drawer.jsx"
@@ -57,6 +58,12 @@ function errorMessage(error) {
 export default function GenerateMoreDialog({ open, onOpenChange, certification, onStarted }) {
   const queryClient = useQueryClient()
   const [files, setFiles] = useState([])
+  // Where each document came from and whether REBYU may use it, in upload order.
+  const [sources, setSources] = useState([])
+  const handleFilesChange = useCallback((next, _errors, nextSources) => {
+    setFiles(next)
+    setSources(nextSources ?? [])
+  }, [])
   const [instructions, setInstructions] = useState("")
   const [questionTypes, setQuestionTypes] = useState([])
   const [reviewMode, setReviewMode] = useState("auto")
@@ -93,6 +100,7 @@ export default function GenerateMoreDialog({ open, onOpenChange, certification, 
 
   function reset() {
     setFiles([])
+    setSources([])
     setInstructions("")
     setQuestionTypes([])
     setReviewMode("auto")
@@ -138,12 +146,18 @@ export default function GenerateMoreDialog({ open, onOpenChange, certification, 
       setConfirmedLarge(true)
       return
     }
+    const missingSource = documentsProvenanceProblem(files, sources)
+    if (missingSource) {
+      setSubmissionError(missingSource)
+      return
+    }
 
     setSubmissionError("")
     setIsSubmitting(true)
     setUploadPercent(files.length ? 0 : 100)
     try {
       await appendToCertificationWithAi(certificationId, files, {
+        sources: sources.map(toProvenancePayload),
         additionalInstructions: instructions,
         questionTypes,
         reviewMode,
@@ -253,7 +267,7 @@ export default function GenerateMoreDialog({ open, onOpenChange, certification, 
               <DocumentUploadStep
                 key={formKey}
                 optional
-                onFilesChange={setFiles}
+                onFilesChange={handleFilesChange}
                 disabled={isSubmitting}
                 description="The syllabus section, exam guide or notes for the new material. The new lessons and questions are drawn from these; leave it empty to build from your instructions alone."
               />

@@ -12,6 +12,7 @@ import org.mapstruct.MappingTarget;
 public interface CertificationMapper {
     CertificationDto toDto(Certification entity);
     @Mapping(target = "status", ignore = true)
+    @Mapping(target = "referencesJson", ignore = true)
     Certification toEntity(CertificationDto dto);
 
     @AfterMapping

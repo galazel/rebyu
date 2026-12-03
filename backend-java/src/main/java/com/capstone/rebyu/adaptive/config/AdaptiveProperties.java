@@ -47,8 +47,11 @@ public class AdaptiveProperties {
     private double minBankMultiplier = 1.5;
 
     private double defaultPrior = 0.30;
-    private double defaultLearn = 0.08;
+    // Matches the Python service's lesson-quiz learning rate (see its config.py).
+    private double defaultLearn = 0.02;
     private double defaultGuess = 0.25;
+    // Guess for a typed answer, which cannot be picked by luck.
+    private double typedAnswerGuess = 0.02;
     private double defaultSlip = 0.10;
 
     private int bktParamsCacheMinutes = 10;

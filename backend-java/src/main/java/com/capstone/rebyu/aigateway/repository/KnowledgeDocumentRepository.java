@@ -11,6 +11,8 @@ public interface KnowledgeDocumentRepository extends JpaRepository<KnowledgeDocu
     List<KnowledgeDocument> findByCertificationIdAndStatus(
             Long certificationId, KnowledgeDocument.DocumentStatus status);
 
+    List<KnowledgeDocument> findByCertificationIdOrderByUploadedAtAsc(Long certificationId);
+
     long countByCertificationIdAndStatus(
             Long certificationId, KnowledgeDocument.DocumentStatus status);
 }

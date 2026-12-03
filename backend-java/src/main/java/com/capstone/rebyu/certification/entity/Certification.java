@@ -68,6 +68,15 @@ public class Certification {
     @Column(name = "mock_exam_minutes")
     private Integer mockExamMinutes;
 
+    /**
+     * The reference list the generation pipeline's compile_references step wrote: every
+     * document the certification was built from, with where it came from and on what basis
+     * it is used. Read through {@code CertificationReferenceService}, never edited directly.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "references_json")
+    private String referencesJson;
+
     public enum CertificationStatus{
         PUBLISHED, DRAFT, COMING_SOON
     }

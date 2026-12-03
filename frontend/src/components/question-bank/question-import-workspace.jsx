@@ -483,10 +483,14 @@ async function saveOne(question, paper, certificationId, ownerDepartmentId) {
         const file = await canvasToFile(stackCanvases(canvases), `q${question.num}.png`)
         imageKey = await uploadQuestionImage(file)
     }
+    const citation = citationFor(paper.info, question.num)
     const saved = await saveQuestion({
         questionType: type,
         difficultyLevel: tag.difficulty,
         questionText: questionText(question, paper),
+        // Where it came from: an official paper carries its citation; any other paper is an imported document.
+        source: citation ? "OFFICIAL_PAST_PAPER" : "IMPORTED_DOCUMENT",
+        sourceReference: citation ? `Source: ${citation}` : (paper.name || null),
         imageKey,
         lessonId: Number(tag.lessonId),
         certificationId: Number(certificationId),

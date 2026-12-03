@@ -1,5 +1,6 @@
 package com.capstone.rebyu.aigateway.service;
 
+import com.capstone.rebyu.aigateway.dto.DocumentProvenance;
 import com.capstone.rebyu.aigateway.dto.KnowledgeDocumentDto;
 import com.capstone.rebyu.aigateway.entity.KnowledgeDocument;
 import com.capstone.rebyu.aigateway.entity.KnowledgeDocumentImage;
@@ -32,6 +33,7 @@ public class DocumentIngestionService {
     private final KnowledgeDocumentImageRepository knowledgeDocumentImageRepository;
     private final KnowledgeDocumentMapper knowledgeDocumentMapper;
     private final QuestionSourceImageService questionSourceImageService;
+    private final com.capstone.rebyu.certification.service.CertificationReferenceService referenceService;
     private final S3Client s3Client;
     private final String bucketName;
 
@@ -40,6 +42,8 @@ public class DocumentIngestionService {
             KnowledgeDocumentImageRepository knowledgeDocumentImageRepository,
             KnowledgeDocumentMapper knowledgeDocumentMapper,
             QuestionSourceImageService questionSourceImageService,
+            @org.springframework.context.annotation.Lazy
+            com.capstone.rebyu.certification.service.CertificationReferenceService referenceService,
             S3Client s3Client,
             @Value("${aws.s3.bucket-name}") String bucketName
     ) {
@@ -47,6 +51,7 @@ public class DocumentIngestionService {
         this.knowledgeDocumentImageRepository = knowledgeDocumentImageRepository;
         this.knowledgeDocumentMapper = knowledgeDocumentMapper;
         this.questionSourceImageService = questionSourceImageService;
+        this.referenceService = referenceService;
         this.s3Client = s3Client;
         this.bucketName = bucketName;
     }
@@ -60,6 +65,17 @@ public class DocumentIngestionService {
     }
 
     public KnowledgeDocumentDto ingest(MultipartFile file, Long certificationId, KnowledgeDocument.UseCase useCase) throws java.io.IOException {
+        return ingest(file, certificationId, useCase, null, null);
+    }
+
+    /**
+     * Stores one reference document with its provenance: who produced it, how it was
+     * obtained, how it is known to be genuine and on what basis it may be used. The
+     * SHA-256 of the received bytes is kept so the stored copy can be shown unaltered.
+     */
+    public KnowledgeDocumentDto ingest(
+            MultipartFile file, Long certificationId, KnowledgeDocument.UseCase useCase,
+            DocumentProvenance provenance, Long uploadedByUserId) throws java.io.IOException {
         String originalName = file.getOriginalFilename() == null ? "document" : file.getOriginalFilename();
         KnowledgeDocument doc = KnowledgeDocument.builder()
                 // filename and the "ai-documents/" S3 key both land in varchar(255) columns,
@@ -72,7 +88,10 @@ public class DocumentIngestionService {
                 .useCase(useCase)
                 .status(KnowledgeDocument.DocumentStatus.PROCESSING)
                 .uploadedAt(LocalDateTime.now())
+                .uploadedByUserId(uploadedByUserId)
+                .sha256(sha256(file.getBytes()))
                 .build();
+        if (provenance != null) applyProvenance(doc, provenance.trimmed());
         doc = knowledgeDocumentRepository.save(doc);
 
         try {
@@ -118,6 +137,45 @@ public class DocumentIngestionService {
         return results;
     }
 
+    /** Records or corrects a document's provenance, e.g. for one uploaded before it was asked for. */
+    public KnowledgeDocumentDto updateProvenance(Long id, DocumentProvenance provenance) {
+        KnowledgeDocument doc = findEntity(id);
+        if (provenance == null) throw new IllegalArgumentException("Provenance is required.");
+        provenance.validate(doc.getOriginalFilename(), false);
+        applyProvenance(doc, provenance.trimmed());
+        KnowledgeDocumentDto saved = knowledgeDocumentMapper.toDto(knowledgeDocumentRepository.save(doc));
+        referenceService.refreshAfterCommit(doc.getCertificationId());
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public List<KnowledgeDocumentDto> getByCertification(Long certificationId) {
+        return knowledgeDocumentRepository.findByCertificationIdOrderByUploadedAtAsc(certificationId).stream()
+                .map(knowledgeDocumentMapper::toDto)
+                .toList();
+    }
+
+    private static void applyProvenance(KnowledgeDocument doc, DocumentProvenance p) {
+        doc.setSourceType(p.sourceType());
+        doc.setPublisher(p.publisher());
+        doc.setSourceUrl(p.sourceUrl());
+        doc.setAcquisitionMethod(p.acquisitionMethod());
+        doc.setObtainedOn(p.obtainedOn());
+        doc.setAuthenticity(p.authenticity());
+        doc.setUsagePermission(p.usagePermission());
+        doc.setPermissionNote(p.permissionNote());
+        doc.setProvenanceUpdatedAt(LocalDateTime.now());
+    }
+
+    static String sha256(byte[] bytes) {
+        try {
+            return java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<KnowledgeDocumentDto> getAll() {
         return knowledgeDocumentRepository.findAll().stream()
@@ -128,6 +186,16 @@ public class DocumentIngestionService {
     @Transactional(readOnly = true)
     public KnowledgeDocumentDto getById(Long id) {
         return knowledgeDocumentMapper.toDto(findEntity(id));
+    }
+
+    /** The stored document itself, for handing out a short-lived link to its file. */
+    @Transactional(readOnly = true)
+    public KnowledgeDocument getStoredFile(Long id) {
+        KnowledgeDocument doc = findEntity(id);
+        if (doc.getS3Key() == null || doc.getS3Key().isBlank()) {
+            throw new IllegalArgumentException("This document's file is not stored.");
+        }
+        return doc;
     }
 
     public void delete(Long id) {

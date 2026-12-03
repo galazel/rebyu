@@ -40,6 +40,14 @@ public class Lesson {
     @Column(name = "lesson_component_structure", nullable = false)
     private String lessonComponentStructure = "[]";
 
+    /**
+     * Where the lesson's text came from: AI_GENERATED (written by the generation pipeline
+     * from the certification's reference documents) or AUTHORED (written by a person in the
+     * lesson editor). Null on lessons created before this was recorded.
+     */
+    @Column(name = "content_source", length = 30)
+    private String contentSource;
+
     @OneToMany(
             mappedBy = "lesson",
             cascade = CascadeType.ALL,

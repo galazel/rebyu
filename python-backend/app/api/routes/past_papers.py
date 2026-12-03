@@ -31,6 +31,7 @@ from sqlalchemy import text
 from app.core.security import require_service_key
 from app.db.session import SessionLocal
 from app.papers.importer import parse_upload
+from app.repositories.java_backend import has_column
 
 router = APIRouter(
     prefix="/past-papers",
@@ -510,6 +511,12 @@ def import_questions(request: ImportRequest):
                 "stem": stem, "difficulty": item.difficulty,
                 "lesson": item.lessonId, "image": item.imageKey,
             }).scalar()
+            if has_column(session, "questions", "source"):
+                # Where it came from (remark 2C): the official paper and its citation.
+                session.execute(text(
+                    "update public.questions set source = 'OFFICIAL_PAST_PAPER', "
+                    "source_reference = :reference where question_id = :question"),
+                    {"reference": (item.citation or "").strip()[:500] or None, "question": question_id})
 
             for choice in item.choices:
                 session.execute(text("""

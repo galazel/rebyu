@@ -1,5 +1,6 @@
 package com.capstone.rebyu.certification.controller;
 
+import com.capstone.rebyu.aigateway.dto.DocumentProvenance;
 import com.capstone.rebyu.aigateway.service.CurriculumGenerationService;
 import com.capstone.rebyu.auth.dto.CurrentUserDto;
 import com.capstone.rebyu.auth.service.CognitoAuthService;
@@ -76,6 +77,7 @@ public class CertificationController {
             @RequestPart("data") @Valid CertificationDto dto,
             @RequestPart(value = "files", required = false) List<MultipartFile> files,
             @RequestPart(value = "badge", required = false) MultipartFile badge,
+            @RequestPart(value = "sources", required = false) List<DocumentProvenance> sources,
             @RequestParam(value = "additionalInstructions", required = false) String additionalInstructions,
             @RequestParam(value = "reviewMode", required = false) String reviewMode,
             @RequestParam(value = "questionTypes", required = false) List<String> questionTypes,
@@ -86,7 +88,7 @@ public class CertificationController {
         log.info("AI certification creation requested for '{}' (reviewMode={}, questionTypes={}, bankSize={})",
                 dto.getTitle(), reviewMode, questionTypes, questionBankSize);
         CertificationDto created = curriculumGenerationService.generateForNewCertification(
-                dto, files, additionalInstructions, user.userId(), reviewMode, questionTypes,
+                dto, files, sources, additionalInstructions, user.userId(), reviewMode, questionTypes,
                 questionBankSize, lessonCount
         );
         if (badge != null && !badge.isEmpty()) {
@@ -127,6 +129,7 @@ public class CertificationController {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id,
             @RequestPart(value = "files", required = false) List<MultipartFile> files,
+            @RequestPart(value = "sources", required = false) List<DocumentProvenance> sources,
             @RequestParam(value = "additionalInstructions", required = false) String additionalInstructions,
             @RequestParam(value = "reviewMode", required = false) String reviewMode,
             @RequestParam(value = "questionTypes", required = false) List<String> questionTypes,
@@ -137,7 +140,7 @@ public class CertificationController {
         log.info("AI append requested for certification {} (reviewMode={}, questionTypes={}, bankSize={})",
                 id, reviewMode, questionTypes, questionBankSize);
         return curriculumGenerationService.appendToExistingCertification(
-                id, files, additionalInstructions, user.userId(), reviewMode, questionTypes,
+                id, files, sources, additionalInstructions, user.userId(), reviewMode, questionTypes,
                 questionBankSize, lessonCount
         );
     }

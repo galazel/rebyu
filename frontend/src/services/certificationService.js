@@ -137,7 +137,8 @@ export async function addCertificationWithAi(
     questionTypes = [],
     badge = null,
     questionBankSize = null,
-    lessonCount = null
+    lessonCount = null,
+    sources = []
 ) {
     const formData = new FormData()
 
@@ -149,6 +150,10 @@ export async function addCertificationWithAi(
     files.forEach((file) => {
         formData.append("files", file)
     })
+    // Where each document came from and whether REBYU may use it, one entry per file.
+    if (files.length) {
+        formData.append("sources", new Blob([JSON.stringify(sources ?? [])], { type: "application/json" }))
+    }
 
     if (badge) formData.append("badge", badge)
 
@@ -173,6 +178,7 @@ export async function appendToCertificationWithAi(
         questionTypes = [],
         questionBankSize = null,
         lessonCount = null,
+        sources = [],
         onUploadProgress,
     } = {}
 ) {
@@ -181,6 +187,9 @@ export async function appendToCertificationWithAi(
     ;(files ?? []).forEach((file) => {
         formData.append("files", file)
     })
+    if ((files ?? []).length) {
+        formData.append("sources", new Blob([JSON.stringify(sources ?? [])], { type: "application/json" }))
+    }
     if (!(files ?? []).length) formData.append("source", "instructions")
 
     const params = new URLSearchParams({ reviewMode })
@@ -216,4 +225,33 @@ export async function getCertificationSummary(certificationId, includeDepartment
     if (includeDepartmentId != null) params.set("includeDepartmentId", String(includeDepartmentId))
     const certification = await base(`certifications/${certificationId}?${params}`)
     return certification ? [certification] : []
+}
+
+/**
+ * A certification's references: where its review materials, examination questions and
+ * reference documents came from, how they were obtained, how they are known to be genuine and
+ * on what basis REBYU may use them. Administrators also get the open items.
+ */
+export async function getCertificationReferences(certificationId) {
+    return await base(`certifications/${certificationId}/references`, { method: "GET" })
+}
+
+/** Compiles the reference list again now (administrators). */
+export async function refreshCertificationReferences(certificationId) {
+    return await base(`certifications/${certificationId}/references/refresh`, { method: "POST" })
+}
+
+/** The certification's stored reference documents with their provenance (administrators). */
+export async function getCertificationDocuments(certificationId) {
+    return await base(`certifications/${certificationId}/documents`, { method: "GET" })
+}
+
+/** A short-lived link to an uploaded reference document's file (administrators). */
+export async function getDocumentFileUrl(documentId, { download = false } = {}) {
+    return await base(`ai/documents/${documentId}/file-url?download=${download}`, { method: "GET" })
+}
+
+/** Records or corrects where a stored document came from and whether REBYU may use it. */
+export async function updateDocumentProvenance(documentId, provenance) {
+    return await base(`ai/documents/${documentId}/provenance`, { method: "PUT", data: provenance })
 }

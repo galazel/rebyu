@@ -1,6 +1,7 @@
 package com.capstone.rebyu.aigateway.controller;
 
 import com.capstone.rebyu.aigateway.dto.AiQuestionGenerationRequest;
+import com.capstone.rebyu.aigateway.dto.DocumentProvenance;
 import com.capstone.rebyu.aigateway.dto.GeneratedQuestionDraftResponseDto;
 import com.capstone.rebyu.aigateway.dto.QuestionGenerationSourceMode;
 import com.capstone.rebyu.aigateway.service.QuestionGenerationService;
@@ -40,8 +41,17 @@ public class QuestionGenerationController {
             @RequestParam(value = "sourceMode", required = false) String sourceMode,
             @RequestParam(value = "targetQuestionCount", required = false) Integer targetQuestionCount,
             @RequestParam(value = "files", required = false) List<MultipartFile> files,
-            @RequestParam(value = "additionalInstructions", required = false) String additionalInstructions
+            @RequestParam(value = "additionalInstructions", required = false) String additionalInstructions,
+            @RequestParam(value = "sourcesJson", required = false) String sourcesJson
     ) throws IOException {
+        List<DocumentProvenance> sources = null;
+        if (sourcesJson != null && !sourcesJson.isBlank()) {
+            try {
+                sources = objectMapper.readValue(sourcesJson, new TypeReference<List<DocumentProvenance>>() {});
+            } catch (Exception e) {
+                throw new IllegalArgumentException("sourcesJson must be a JSON list with one entry per uploaded file.");
+            }
+        }
         Map<String, Integer> questionCounts = null;
         if (questionCountsJson != null && !questionCountsJson.isBlank()) {
             try {
@@ -72,6 +82,6 @@ public class QuestionGenerationController {
         );
 
         Long triggeredByUserId = jwt == null ? null : auth.syncCurrentUser(jwt, jwt.getTokenValue()).userId();
-        return questionGenerationService.generateDrafts(request, files, triggeredByUserId);
+        return questionGenerationService.generateDrafts(request, files, sources, triggeredByUserId);
     }
 }

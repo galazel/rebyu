@@ -54,6 +54,36 @@ public class AiServiceClient {
                 );
     }
 
+    /**
+     * Has the AI service compile and store a certification's reference list: where its review
+     * materials, examination questions and reference documents came from (remark 2C).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> compileCertificationReferences(Long certificationId) {
+        try {
+            return webClient.post()
+                    .uri("/certification/{id}/references/compile", certificationId)
+                    .retrieve()
+                    .bodyToMono(Map.class)
+                    .block(Duration.ofMinutes(2));
+        } catch (Exception e) {
+            throw new AiServiceException("Could not compile the certification's references", e);
+        }
+    }
+
+    /** Best-effort recompile after a source changes; never fails the change that triggered it. */
+    public void compileCertificationReferencesAsync(Long certificationId) {
+        webClient.post()
+                .uri("/certification/{id}/references/compile", certificationId)
+                .retrieve()
+                .toBodilessEntity()
+                .timeout(Duration.ofMinutes(2))
+                .subscribe(
+                        ok -> log.debug("Recompiled references of certification {}", certificationId),
+                        error -> log.warn("Could not recompile references of certification {}: {}",
+                                certificationId, error.getMessage()));
+    }
+
     public ChatResponse chat(ChatRequest request) {
         try {
             return webClient.post()

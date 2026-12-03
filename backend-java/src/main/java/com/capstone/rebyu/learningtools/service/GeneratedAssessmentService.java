@@ -181,6 +181,7 @@ public class GeneratedAssessmentService {
                 .difficultyLevel(difficulty)
                 .questionText(item.questionText().trim())
                 .explanation(blankToNull(item.explanation()))
+                .source("AI_GENERATED")
                 .createdAt(LocalDateTime.now())
                 .build();
     }

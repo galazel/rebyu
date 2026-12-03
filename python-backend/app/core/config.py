@@ -184,7 +184,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 100
 
     fallback_prior: float = 0.30
-    fallback_learn: float = 0.08
+    # Learning rates are a quarter of the original literature values: every EM fit on
+    # the pilot log (Chapter 4, Table 113) put the learning rate at 0.011-0.018, so
+    # 0.08 credited learners with more learning per attempt than the data shows and
+    # mastery rose faster than performance. The order between assessment types stays.
+    fallback_learn: float = 0.02
     fallback_guess: float = 0.25
     fallback_slip: float = 0.10
     fallback_forget: float = 0.03
@@ -192,16 +196,20 @@ class Settings(BaseSettings):
     smart_guess_easy: float = 0.30
     smart_guess_average: float = 0.25
     smart_guess_hard: float = 0.20
+    # A typed answer (short answer, essay, worked problem, code, diagram) cannot be
+    # picked by luck the way one of four options can, so its guess is near zero. With
+    # 0.25 the pilot predicted short answers at 0.48 against 0.24 observed.
+    smart_guess_typed_answer: float = 0.02
     smart_slip_easy: float = 0.08
     smart_slip_average: float = 0.10
     smart_slip_hard: float = 0.15
-    smart_learn_diagnostic: float = 0.05
-    smart_learn_lesson_quiz: float = 0.08
-    smart_learn_middle_exam: float = 0.10
-    smart_learn_major_exam: float = 0.12
-    smart_learn_mock_exam: float = 0.10
-    smart_learn_knowledge_check: float = 0.06
-    smart_learn_generated_quiz: float = 0.05
+    smart_learn_diagnostic: float = 0.0125
+    smart_learn_lesson_quiz: float = 0.02
+    smart_learn_middle_exam: float = 0.025
+    smart_learn_major_exam: float = 0.03
+    smart_learn_mock_exam: float = 0.025
+    smart_learn_knowledge_check: float = 0.015
+    smart_learn_generated_quiz: float = 0.0125
 
     developing_threshold: float = 0.40
     good_threshold: float = 0.70

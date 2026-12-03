@@ -56,7 +56,8 @@ public class PracticeMasteryEvidenceService {
                         itemId,
                         Boolean.TRUE.equals(answer.getIsCorrect()),
                         answer.getStudyItem().getDifficulty(),
-                        "LESSON_QUIZ");
+                        "LESSON_QUIZ",
+                        "MCQ");
 
                 if (outboxService.enqueueEvent(event, "practice-" + attemptId, certificationId, attemptId)) {
                     enqueued++;

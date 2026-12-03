@@ -2,6 +2,7 @@ package com.capstone.rebyu.adaptive.controller;
 
 import com.capstone.rebyu.adaptive.config.AdaptiveProperties;
 import com.capstone.rebyu.adaptive.service.AdaptivePolicy;
+import com.capstone.rebyu.adaptive.service.ItemCalibrationService;
 import com.capstone.rebyu.adaptive.service.QuestionBankSizeService;
 import com.capstone.rebyu.assessment.entity.Exam;
 import com.capstone.rebyu.assessment.repository.ExamRepository;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,6 +34,7 @@ public class AdaptiveAdminController {
     private final QuestionBankSizeService bankSize;
     private final AdaptivePolicy policy;
     private final AdaptiveProperties properties;
+    private final ItemCalibrationService calibration;
 
     public record BankSizeDto(Long examId, String examType, boolean adaptive, int itemCount, int finalRoundMax,
                               int total, int main, int workspace, int required, int requiredMain, boolean sufficient) {
@@ -48,6 +51,16 @@ public class AdaptiveAdminController {
         return new BankSizeDto(examId, type, policy.isAdaptiveType(type), policy.targetCount(type),
                 policy.finalRoundCount(type), size.total(), size.main(), size.workspace(),
                 size.required(), size.requiredMain(), size.sufficient());
+    }
+
+    /**
+     * Measures every answered question's difficulty from learners' answers now, instead of
+     * waiting for the nightly run, and corrects labels the answers contradict.
+     */
+    @PostMapping("/calibrate-difficulty")
+    public ItemCalibrationService.Result calibrateDifficulty(@AuthenticationPrincipal Jwt jwt) {
+        requireAdmin(jwt);
+        return calibration.calibrate();
     }
 
     private CurrentUserDto requireAdmin(Jwt jwt) {

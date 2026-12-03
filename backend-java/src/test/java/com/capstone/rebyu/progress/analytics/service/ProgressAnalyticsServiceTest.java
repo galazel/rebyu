@@ -250,6 +250,7 @@ class ProgressAnalyticsServiceTest {
             @Override public String getQuestionText() { return "q"; }
             @Override public Long getOwnerDepartmentId() { return null; }
             @Override public String getQuestionType() { return "MULTIPLE_CHOICE"; }
+            @Override public Double getIrtDifficulty() { return null; }
         };
     }
 

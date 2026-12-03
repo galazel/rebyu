@@ -1,6 +1,7 @@
 package com.capstone.rebyu.aigateway.service;
 
 import com.capstone.rebyu.aigateway.entity.GenerationRequest;
+import com.capstone.rebyu.aigateway.dto.DocumentProvenance;
 import com.capstone.rebyu.aigateway.entity.KnowledgeDocument;
 import com.capstone.rebyu.aigateway.repository.GenerationRequestRepository;
 import com.capstone.rebyu.certification.dto.CertificationDto;
@@ -74,6 +75,7 @@ public class CurriculumGenerationService {
     public CertificationDto generateForNewCertification(
             CertificationDto dto,
             List<MultipartFile> files,
+            List<DocumentProvenance> sources,
             String additionalInstructions,
             Long triggeredByUserId,
             String reviewMode,
@@ -82,6 +84,7 @@ public class CurriculumGenerationService {
             Integer lessonCount
     ) throws IOException {
         aiUploadValidator.validate(files);
+        validateProvenance(files, sources);
 
         String documentContent = extractText(files);
         aiUploadValidator.requireReadableText(documentContent);
@@ -95,7 +98,7 @@ public class CurriculumGenerationService {
                 lessonCount);
         publishAfterCommit(request.getGenerationRequestId(), certificationId);
 
-        ingestFiles(files, certificationId);
+        ingestFiles(files, sources, certificationId, triggeredByUserId);
 
         return self.fetchCertificationDto(certificationId);
     }
@@ -130,6 +133,7 @@ public class CurriculumGenerationService {
     public CertificationDto appendToExistingCertification(
             Long certificationId,
             List<MultipartFile> files,
+            List<DocumentProvenance> sources,
             String additionalInstructions,
             Long triggeredByUserId,
             String reviewMode,
@@ -140,6 +144,7 @@ public class CurriculumGenerationService {
         boolean hasFiles = files != null && files.stream().anyMatch(f -> f != null && !f.isEmpty());
         if (hasFiles) {
             aiUploadValidator.validate(files);
+            validateProvenance(files, sources);
             String documentContent = extractText(files);
             aiUploadValidator.requireReadableText(documentContent);
         } else if (additionalInstructions == null || additionalInstructions.isBlank()) {
@@ -154,7 +159,7 @@ public class CurriculumGenerationService {
         publishAfterCommit(request.getGenerationRequestId(), certificationId);
 
         if (hasFiles) {
-            ingestFiles(files, certificationId);
+            ingestFiles(files, sources, certificationId, triggeredByUserId);
         }
 
         log.info("Append generation queued for certification {}", certificationId);
@@ -228,6 +233,7 @@ public class CurriculumGenerationService {
         Lesson lesson = lessonRepository.findById(lessonId)
                 .orElseThrow(() -> new EntityNotFoundException("Lesson not found: " + lessonId));
         lesson.setLessonComponentStructure(contentJson);
+        lesson.setContentSource("AI_GENERATED");
         lessonRepository.save(lesson);
     }
 
@@ -323,14 +329,38 @@ public class CurriculumGenerationService {
     }
 
     private void ingestFiles(List<MultipartFile> files, Long certificationId) {
+        ingestFiles(files, null, certificationId, null);
+    }
+
+    /** Stores each file with its provenance; {@code sources} lines up with the non-empty files. */
+    private void ingestFiles(
+            List<MultipartFile> files, List<DocumentProvenance> sources, Long certificationId, Long userId) {
+        int index = 0;
         for (MultipartFile file : files) {
             if (file != null && !file.isEmpty()) {
+                DocumentProvenance provenance =
+                        sources != null && index < sources.size() ? sources.get(index) : null;
+                index++;
                 try {
-                    documentIngestionService.ingest(file, certificationId, KnowledgeDocument.UseCase.LESSON);
+                    documentIngestionService.ingest(
+                            file, certificationId, KnowledgeDocument.UseCase.LESSON, provenance, userId);
                 } catch (Exception e) {
                     log.warn("Failed to ingest '{}' for later reference: {}", file.getOriginalFilename(), e.getMessage());
                 }
             }
         }
+    }
+
+    /**
+     * Every reference document must say where it came from, how it was obtained, how it is
+     * known to be genuine and on what basis REBYU may use it -- before anything is created,
+     * because the whole certification is generated from these documents.
+     */
+    static void validateProvenance(List<MultipartFile> files, List<DocumentProvenance> sources) {
+        List<String> names = files == null ? List.of() : files.stream()
+                .filter(f -> f != null && !f.isEmpty())
+                .map(f -> f.getOriginalFilename() == null ? "document" : f.getOriginalFilename())
+                .toList();
+        DocumentProvenance.validateAll(names, sources, true);
     }
 }

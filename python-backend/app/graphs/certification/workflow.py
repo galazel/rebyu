@@ -35,6 +35,7 @@ from .nodes import (
 )
 from app.graphs.instrumentation import instrument
 from .format_check import check_question_formats_node
+from .references import compile_references_node
 from .question_audit import (
     audit_questions_node,
     await_duplicate_review_node,
@@ -123,14 +124,14 @@ def build_certification_graph(checkpointer):
 
     Shape:
 
-        check question formats -> ingest -> plan curriculum -> [review]
+        check question formats -> ingest -> compile references -> plan curriculum -> [review]
         FOR EACH major:
             FOR EACH middle under it:
                 FOR EACH lesson under it: content -> quiz -> validate -> [review]
                 middle quiz (from those lessons) -> validate -> [review]
             major quiz (from every lesson under it) -> validate -> [review]
         bank + diagnostic + mock (drafted together) -> bank [review] -> diagnostic [review]
-            -> mock [review] -> duplicate check -> [duplicate review] -> replace -> (check again) -> END
+            -> mock [review] -> duplicate check -> [duplicate review] -> replace -> (check again) -> finalize references -> END
 
     Bottom-up and interleaved, because every assessment is generated *from the
     content it tests*. The previous shape ran three flat passes -- all majors,
@@ -160,6 +161,7 @@ def build_certification_graph(checkpointer):
         "capture_document_visuals", instrument(capture_document_visuals_node, "capture_document_visuals")
     )
     workflow.add_node("ingest_documents", instrument(document_ingestion_node, "ingest_documents"))
+    workflow.add_node("compile_references", instrument(compile_references_node, "compile_references"))
     workflow.add_node("plan_curriculum", instrument(curriculum_planning_agent_node, "plan_curriculum"))
     workflow.add_node("await_curriculum_review", await_curriculum_review_node)
 
@@ -176,7 +178,8 @@ def build_certification_graph(checkpointer):
         {"continue": "capture_document_visuals", "stop": END},
     )
     workflow.add_edge("capture_document_visuals", "ingest_documents")
-    workflow.add_edge("ingest_documents", "plan_curriculum")
+    workflow.add_edge("ingest_documents", "compile_references")
+    workflow.add_edge("compile_references", "plan_curriculum")
     workflow.add_edge("plan_curriculum", "await_curriculum_review")
     workflow.add_conditional_edges(
         "await_curriculum_review",
@@ -269,7 +272,7 @@ def build_certification_graph(checkpointer):
             "regenerate": "generate_question_bank",
             "diagnostic": "generate_diagnostic_exam",
             "diagnostic_review": "await_diagnostic_exam_review",
-            "done": END,
+            "done": "finalize_references",
         },
     )
     workflow.add_edge("generate_diagnostic_exam", "await_diagnostic_exam_review")
@@ -293,12 +296,17 @@ def build_certification_graph(checkpointer):
     workflow.add_node("await_duplicate_review", await_duplicate_review_node)
     workflow.add_node("replace_duplicates", instrument(replace_duplicates_node, "replace_duplicates"))
     workflow.add_conditional_edges(
-        "find_duplicates", route_after_duplicate_check, {"review": "await_duplicate_review", "done": END}
+        "find_duplicates", route_after_duplicate_check, {"review": "await_duplicate_review", "done": "finalize_references"}
     )
     workflow.add_edge("await_duplicate_review", "replace_duplicates")
     workflow.add_conditional_edges(
-        "replace_duplicates", route_after_replacing, {"check": "find_duplicates", "done": END}
+        "replace_duplicates", route_after_replacing, {"check": "find_duplicates", "done": "finalize_references"}
     )
+
+    # The reference list again, now that the lessons and questions exist: where
+    # each part of the certification came from (see `references`).
+    workflow.add_node("finalize_references", instrument(compile_references_node, "finalize_references"))
+    workflow.add_edge("finalize_references", END)
 
     return workflow.compile(checkpointer=checkpointer)
 

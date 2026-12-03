@@ -54,7 +54,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             SELECT q.questionId AS questionId, l.lessonId AS lessonId,
                    q.difficultyLevel AS difficultyLevel, q.questionText AS questionText,
                    og.departmentId AS ownerDepartmentId,
-                   q.questionType AS questionType
+                   q.questionType AS questionType, q.irtDifficulty AS irtDifficulty
             FROM Question q JOIN q.lesson l LEFT JOIN q.ownerDepartment og
             WHERE q.parentQuestion IS NULL AND l.lessonId = :lessonId
             ORDER BY q.questionId ASC
@@ -65,7 +65,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             SELECT q.questionId AS questionId, l.lessonId AS lessonId,
                    q.difficultyLevel AS difficultyLevel, q.questionText AS questionText,
                    og.departmentId AS ownerDepartmentId,
-                   q.questionType AS questionType
+                   q.questionType AS questionType, q.irtDifficulty AS irtDifficulty
             FROM Question q JOIN q.lesson l LEFT JOIN q.ownerDepartment og
             WHERE q.parentQuestion IS NULL AND l.middleCategory.middleCategoryId = :middleCategoryId
             ORDER BY q.questionId ASC
@@ -77,7 +77,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             SELECT q.questionId AS questionId, l.lessonId AS lessonId,
                    q.difficultyLevel AS difficultyLevel, q.questionText AS questionText,
                    og.departmentId AS ownerDepartmentId,
-                   q.questionType AS questionType
+                   q.questionType AS questionType, q.irtDifficulty AS irtDifficulty
             FROM Question q JOIN q.lesson l LEFT JOIN q.ownerDepartment og
             WHERE q.parentQuestion IS NULL
               AND l.middleCategory.majorCategory.majorCategoryId = :majorCategoryId
@@ -90,7 +90,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             SELECT q.questionId AS questionId, l.lessonId AS lessonId,
                    q.difficultyLevel AS difficultyLevel, q.questionText AS questionText,
                    og.departmentId AS ownerDepartmentId,
-                   q.questionType AS questionType
+                   q.questionType AS questionType, q.irtDifficulty AS irtDifficulty
             FROM Question q JOIN q.lesson l LEFT JOIN q.ownerDepartment og
             WHERE q.parentQuestion IS NULL
               AND l.middleCategory.majorCategory.certification.certificationId = :certificationId
@@ -103,7 +103,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
             SELECT q.questionId AS questionId, l.lessonId AS lessonId,
                    q.difficultyLevel AS difficultyLevel, q.questionText AS questionText,
                    og.departmentId AS ownerDepartmentId,
-                   q.questionType AS questionType
+                   q.questionType AS questionType, q.irtDifficulty AS irtDifficulty
             FROM Question q JOIN q.lesson l LEFT JOIN q.ownerDepartment og
             WHERE q.questionId IN :ids
             """)

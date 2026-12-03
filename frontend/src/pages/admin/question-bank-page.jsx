@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
+import { DocumentProvenanceFields } from "@/components/certifications/document-provenance-fields.jsx";
+import { EMPTY_PROVENANCE, documentsProvenanceProblem, provenanceProblem, toProvenancePayload } from "@/lib/document-provenance.js";
 import {
     AlertCircle,
     BookOpen,
@@ -2339,8 +2341,12 @@ function QuestionFileGeneratorDialog({
         multiple: true,
     });
 
+    // Where each uploaded exam came from and whether REBYU may use it, keyed by file id.
+    const [provenance, setProvenance] = useState({});
+
     function resetGeneratorForm() {
         clearFiles();
+        setProvenance({});
         setSubmitError("");
     }
 
@@ -2374,9 +2380,15 @@ function QuestionFileGeneratorDialog({
             setSubmitError("Upload at least one previous exam.");
             return;
         }
+        const sources = files.map((item) => provenance[item.id] ?? EMPTY_PROVENANCE);
+        const missingSource = documentsProvenanceProblem(selectedDocuments, sources);
+        if (missingSource) {
+            setSubmitError(missingSource);
+            return;
+        }
 
         try {
-            await onGenerate(selectedDocuments, generationOptions);
+            await onGenerate(selectedDocuments, generationOptions, sources.map(toProvenancePayload));
             resetGeneratorForm();
         } catch (error) {
             setSubmitError(
@@ -2576,6 +2588,28 @@ function QuestionFileGeneratorDialog({
                                             ))}
                                         </TableBody>
                                     </Table>
+                                </div>
+
+                                <div className="space-y-3">
+                                    {files.map((file) => {
+                                        const value = provenance[file.id] ?? EMPTY_PROVENANCE;
+                                        const missing = provenanceProblem(value);
+                                        return (
+                                            <div key={file.id} className="rounded-lg border bg-background p-3">
+                                                <p className="mb-2 text-xs font-semibold text-foreground">
+                                                    Source and permission of {file.file.name}{" "}
+                                                    <span className={missing ? "font-normal text-destructive" : "font-normal text-emerald-600"}>
+                                                        {missing ? `— still needs ${missing}` : "— recorded"}
+                                                    </span>
+                                                </p>
+                                                <DocumentProvenanceFields
+                                                    value={value}
+                                                    onChange={(next) => setProvenance((current) => ({ ...current, [file.id]: next }))}
+                                                    disabled={isGenerating}
+                                                />
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </>
                         )}
@@ -3768,7 +3802,7 @@ function QuestionBank({
         return savedCount;
     };
 
-    async function handleGenerateQuestionsFromFiles(selectedDocuments, generationOptions) {
+    async function handleGenerateQuestionsFromFiles(selectedDocuments, generationOptions, sources = []) {
         if (!selectedCertification) {
             throw new Error(
                 "Please select a certification before generating questions.",
@@ -3788,6 +3822,7 @@ function QuestionBank({
                     ? null
                     : { [generationOptions.questionType]: generationOptions.total },
                 {
+                    sources,
                     targetQuestionCount: generationOptions.total,
                     additionalInstructions: `
 You are REBYU's Certification-Aware Question Bank Generation AI.

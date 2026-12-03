@@ -45,6 +45,10 @@ function isDirectMediaSrc(key) {
 }
 
 function ImageAttribution({ sourceUrl, sourceName }) {
+  if (!sourceUrl && sourceName) {
+    // A figure taken from an uploaded reference document: no web address, but its source is named.
+    return <p className="mt-1.5 text-center text-xs text-muted-foreground">Source: {sourceName}</p>
+  }
   if (!sourceUrl) return null
 
   let label = sourceName

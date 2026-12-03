@@ -97,6 +97,21 @@ public class QuestionService {
         return questionType;
     }
 
+    /** Sources a person can claim when saving a question; anything else is their own writing. */
+    private static final java.util.Set<String> CLAIMABLE_SOURCES =
+            java.util.Set.of("AUTHORED", "OFFICIAL_PAST_PAPER", "IMPORTED_DOCUMENT");
+
+    static String creationSource(String requested) {
+        String source = requested == null ? "" : requested.trim().toUpperCase(java.util.Locale.ROOT);
+        return CLAIMABLE_SOURCES.contains(source) ? source : "AUTHORED";
+    }
+
+    private static String blankToNullTrimmed(String value, int max) {
+        if (value == null || value.isBlank()) return null;
+        String trimmed = value.trim();
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+    }
+
     public QuestionDto create(
             QuestionDto dto, Long creatorUserId, Long restrictToInstitutionId, Department ownerDepartment) {
         log.info("Creating new question (ownerDepartment={})",
@@ -118,6 +133,8 @@ public class QuestionService {
         entity.setCreatedBy(User.builder().userId(creatorUserId).build());
         entity.setCreatedAt(LocalDateTime.now());
         entity.setOwnerDepartment(ownerDepartment);
+        entity.setSource(creationSource(dto.getSource()));
+        entity.setSourceReference(blankToNullTrimmed(dto.getSourceReference(), 500));
         resolveParent(entity, dto.getParentQuestionId());
         QuestionDto result = questionMapper.toDto(questionRepository.save(entity));
         log.info("Question created with id: {} by userId={}", result.getQuestionId(), creatorUserId);

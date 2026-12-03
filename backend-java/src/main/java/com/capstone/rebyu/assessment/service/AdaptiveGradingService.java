@@ -179,7 +179,8 @@ public class AdaptiveGradingService {
             Question source = sources.get(sourceId);
             AssessmentAttemptAnswer answer = answersByQuestion.get(question.getAttemptQuestionId());
             if (source == null || answer == null || answer.isPendingManualEvaluation()) continue;
-            IrtModel.ItemParams params = IrtModel.defaultParams(source.getDifficultyLevel(), AdaptivePolicy.discrimination(source.getQuestionType()));
+            IrtModel.ItemParams params = AdaptivePolicy.itemParams(
+                    source.getDifficultyLevel(), source.getIrtDifficulty(), source.getQuestionType());
             double score = attempts.scoreOf(question, answer);
             question.setThetaBefore(theta);
             IrtModel.Estimate estimate = IrtModel.update(theta, se, params, score);

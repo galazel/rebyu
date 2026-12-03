@@ -152,17 +152,109 @@ def get_certification(session: Session, certification_id: int) -> dict[str, Any]
     return dict(row) if row else None
 
 
+_COLUMN_CACHE: dict[tuple[str, str], bool] = {}
+
+
+def has_column(session: Session, table: str, column: str) -> bool:
+    """Whether a Java-owned column exists yet.
+
+    The Java backend owns the schema and adds a column when it boots with the
+    new entity field. Until then, naming the column would fail the statement,
+    so callers skip it. Checked once per process per column.
+    """
+    key = (table, column)
+    if key not in _COLUMN_CACHE:
+        names = {c["name"] for c in inspect(session.connection()).get_columns(table)}
+        _COLUMN_CACHE[key] = column in names
+        if not _COLUMN_CACHE[key]:
+            logger.warning("%s.%s is missing; it is skipped until the Java backend has been redeployed",
+                           table, column)
+    return _COLUMN_CACHE[key]
+
+
 def list_knowledge_documents(
     session: Session, certification_id: int, use_case: str
 ) -> list[dict[str, Any]]:
+    """The documents a generation run reads.
+
+    A document marked NOT_CLEARED (REBYU has no permission to use it) stays on
+    record but is never read: everything generated is drawn from these.
+    """
+    query = select(knowledge_documents).where(
+        knowledge_documents.c.certification_id == certification_id,
+        knowledge_documents.c.use_case == use_case,
+        knowledge_documents.c.status == "READY",
+    )
+    if has_column(session, "knowledge_documents", "usage_permission"):
+        query = query.where(text("usage_permission IS DISTINCT FROM 'NOT_CLEARED'"))
+    rows = session.execute(query).mappings().all()
+    return [dict(row) for row in rows]
+
+
+def list_reference_documents(session: Session, certification_id: int) -> list[dict[str, Any]]:
+    """Every stored document of a certification with whatever provenance it has.
+
+    `SELECT *` on purpose: provenance columns may not exist yet on an older
+    database, and the caller reads them with `.get`.
+    """
     rows = session.execute(
-        select(knowledge_documents).where(
-            knowledge_documents.c.certification_id == certification_id,
-            knowledge_documents.c.use_case == use_case,
-            knowledge_documents.c.status == "READY",
-        )
+        text(
+            "SELECT * FROM knowledge_documents WHERE certification_id = :cid AND status = 'READY' "
+            "ORDER BY uploaded_at, knowledge_document_id"
+        ),
+        {"cid": certification_id},
     ).mappings().all()
     return [dict(row) for row in rows]
+
+
+def list_lessons_for_references(session: Session, certification_id: int) -> list[dict[str, Any]]:
+    """The certification's own lessons (not institution modules) with their blocks and,
+    once the column exists, where their text came from."""
+    origin = "l.content_source" if has_column(session, "lessons", "content_source") else "NULL"
+    rows = session.execute(
+        text(
+            f"SELECT l.lesson_id, l.name, l.lesson_component_structure, {origin} AS content_source "
+            "FROM lessons l "
+            "JOIN middle_categories mc ON mc.middle_category_id = l.middle_category_id "
+            "JOIN major_categories mj ON mj.major_category_id = mc.major_category_id "
+            "WHERE mj.certification_id = :cid AND mj.owner_department_id IS NULL "
+            "ORDER BY l.lesson_id"
+        ),
+        {"cid": certification_id},
+    ).mappings().all()
+    return [dict(row) for row in rows]
+
+
+def list_questions_for_references(session: Session, certification_id: int) -> list[dict[str, Any]]:
+    """The certification's own top-level questions with whatever provenance they carry."""
+    has_source = has_column(session, "questions", "source")
+    source = "q.source" if has_source else "NULL"
+    reference = "q.source_reference" if has_source else "NULL"
+    rows = session.execute(
+        text(
+            f"SELECT q.question_id, q.question_text, {source} AS source, {reference} AS source_reference "
+            "FROM questions q "
+            "JOIN lessons l ON l.lesson_id = q.lesson_id "
+            "JOIN middle_categories mc ON mc.middle_category_id = l.middle_category_id "
+            "JOIN major_categories mj ON mj.major_category_id = mc.major_category_id "
+            "WHERE mj.certification_id = :cid AND mj.owner_department_id IS NULL "
+            "AND q.parent_question_id IS NULL AND q.owner_department_id IS NULL"
+        ),
+        {"cid": certification_id},
+    ).mappings().all()
+    return [dict(row) for row in rows]
+
+
+def save_certification_references(session: Session, certification_id: int, payload_json: str) -> bool:
+    """Writes the compiled reference list onto the certification; False when the
+    column does not exist yet."""
+    if not has_column(session, "certifications", "references_json"):
+        return False
+    session.execute(
+        text("UPDATE certifications SET references_json = CAST(:payload AS jsonb) WHERE certification_id = :cid"),
+        {"payload": payload_json, "cid": certification_id},
+    )
+    return True
 
 
 def insert_major_category(session: Session, certification_id: int, title: str) -> int:
@@ -366,6 +458,8 @@ def insert_question(
     question_text: str,
     parent_question_id: int | None = None,
     explanation: str | None = None,
+    source: str = "AI_GENERATED",
+    source_reference: str | None = None,
 ) -> int:
     """Writes one question row.
 
@@ -384,6 +478,10 @@ def insert_question(
     )
     if (explanation or "").strip() and _questions_have_explanation(session):
         values["explanation"] = explanation.strip()
+    if source and has_column(session, "questions", "source"):
+        values["source"] = source
+        if source_reference:
+            values["source_reference"] = source_reference[:500]
     result = session.execute(insert(questions).values(**values))
     return result.inserted_primary_key[0]
 
@@ -640,11 +738,10 @@ def upsert_middle_reflection(session: Session, middle_category_id: int, reflecti
 def update_lesson_content(session: Session, lesson_id: int, blocks: Any) -> None:
     """Writes a generated lesson's display blocks into the jsonb column the
     lesson editor and learner view render from."""
-    session.execute(
-        update(lessons)
-        .where(lessons.c.lesson_id == lesson_id)
-        .values(lesson_component_structure=blocks)
-    )
+    values: dict[str, Any] = {"lesson_component_structure": blocks}
+    if has_column(session, "lessons", "content_source"):
+        values["content_source"] = "AI_GENERATED"
+    session.execute(update(lessons).where(lessons.c.lesson_id == lesson_id).values(**values))
 
 
 def list_certification_questions_for_audit(

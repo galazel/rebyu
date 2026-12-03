@@ -3,6 +3,7 @@ package com.capstone.rebyu.aigateway.service;
 import com.capstone.rebyu.aigateway.dto.AiQuestionGenerationRequest;
 import com.capstone.rebyu.aigateway.dto.GeneratedQuestionDraftResponseDto;
 import com.capstone.rebyu.aigateway.entity.GenerationRequest;
+import com.capstone.rebyu.aigateway.dto.DocumentProvenance;
 import com.capstone.rebyu.aigateway.entity.KnowledgeDocument;
 import com.capstone.rebyu.aigateway.repository.GenerationRequestRepository;
 import com.capstone.rebyu.certification.entity.Certification;
@@ -42,6 +43,7 @@ public class QuestionGenerationService {
     public GeneratedQuestionDraftResponseDto generateDrafts(
             AiQuestionGenerationRequest request,
             List<MultipartFile> files,
+            List<DocumentProvenance> sources,
             Long triggeredByUserId
     ) throws IOException {
         List<MultipartFile> uploadedFiles = files == null
@@ -57,8 +59,11 @@ public class QuestionGenerationService {
 
         if (!uploadedFiles.isEmpty()) {
             aiUploadValidator.validate(uploadedFiles);
-            for (MultipartFile file : uploadedFiles) {
-                documentIngestionService.ingest(file, request.getCertificationId(), KnowledgeDocument.UseCase.QUESTION);
+            DocumentProvenance.validateAll(
+                    uploadedFiles.stream().map(f -> String.valueOf(f.getOriginalFilename())).toList(), sources, true);
+            for (int i = 0; i < uploadedFiles.size(); i++) {
+                documentIngestionService.ingest(uploadedFiles.get(i), request.getCertificationId(),
+                        KnowledgeDocument.UseCase.QUESTION, sources.get(i), triggeredByUserId);
             }
         }
 

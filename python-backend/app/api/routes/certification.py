@@ -373,3 +373,24 @@ async def get_certification_state(thread_id: str) -> dict[str, Any]:
             }
 
     return _to_response(thread_id, snapshot.values)
+
+
+@router.post("/{certification_id}/references/compile")
+async def compile_certification_references(certification_id: int) -> dict[str, Any]:
+    """Re-compiles a certification's reference list (remark 2C) and returns it.
+
+    The generation pipeline compiles it on every run; this covers certifications
+    built by hand or by import, and refreshes the list after an administrator
+    records a document's provenance.
+    """
+    import asyncio
+
+    from app.graphs.certification.references import compile_for_certification
+
+    payload = await asyncio.to_thread(compile_for_certification, certification_id, "manual")
+    if payload is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The certification has no references column yet; redeploy the Java backend first.",
+        )
+    return payload

@@ -1,6 +1,7 @@
 package com.capstone.rebyu.adaptive.service;
 
 import com.capstone.rebyu.adaptive.config.AdaptiveProperties;
+import com.capstone.rebyu.adaptive.engine.IrtModel;
 import com.capstone.rebyu.assessment.entity.Exam;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -90,6 +91,37 @@ public class AdaptivePolicy {
         return isWorkspaceType(questionType) ? WORKSPACE_DISCRIMINATION : 1.0;
     }
 
+    /** One in four: the chance of picking a four-option MCQ's key by luck. */
+    public static final double MCQ_GUESSING = 0.25;
+    /** One in two for true/false. */
+    public static final double TRUE_FALSE_GUESSING = 0.5;
+
+    /**
+     * An item's IRT lower asymptote (the 3PL "c"): the chance a learner who does not know the
+     * answer still gets it right. A typed, worked or drawn answer and an all-or-nothing
+     * multiple-answer item cannot be landed on by luck, so theirs is zero.
+     */
+    public static double guessing(String questionType) {
+        if (questionType == null) return 0.0;
+        return switch (questionType.trim().toUpperCase()) {
+            case "MCQ", "MULTIPLE_CHOICE" -> MCQ_GUESSING;
+            case "TRUE_FALSE" -> TRUE_FALSE_GUESSING;
+            default -> 0.0;
+        };
+    }
+
+    /**
+     * The IRT parameters the engine uses for one question: discrimination by type, the
+     * difficulty measured from learners' answers when there is one (else the label's default),
+     * and the guessing chance by type.
+     */
+    public static IrtModel.ItemParams itemParams(String difficultyLevel, Double measuredDifficulty,
+                                                 String questionType) {
+        double b = measuredDifficulty != null && Double.isFinite(measuredDifficulty)
+                ? measuredDifficulty : IrtModel.difficultyOf(difficultyLevel);
+        return new IrtModel.ItemParams(discrimination(questionType), b, guessing(questionType));
+    }
+
     public static final String IRT_2PL = "2PL";
     public static final String IRT_PARTIAL_CREDIT = "PARTIAL_CREDIT";
 
@@ -99,6 +131,15 @@ public class AdaptivePolicy {
 
     public static boolean usesPartialCredit(String questionType) {
         return IRT_PARTIAL_CREDIT.equals(irtModelFor(questionType));
+    }
+
+    // Answered by typing, working or drawing: nothing to land on by luck, so BKT's guess is
+    // near zero for these. CRITICAL_THINKING is how programming and diagram tasks are stored.
+    private static final Set<String> TYPED_ANSWER_TYPES = Set.of(
+            "SHORT_ANSWER", "DESCRIPTIVE", "PROBLEM_SOLVING", "PROGRAMMING", "DIAGRAM", "CRITICAL_THINKING");
+
+    public static boolean isTypedAnswer(String questionType) {
+        return questionType != null && TYPED_ANSWER_TYPES.contains(questionType.trim().toUpperCase());
     }
 
     public static boolean isMultipleChoice(String questionType) {

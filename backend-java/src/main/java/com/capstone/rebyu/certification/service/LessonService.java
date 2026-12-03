@@ -54,6 +54,12 @@ public class LessonService {
         return lessonMapper.toDto(findEntity(id));
     }
 
+    static final String AUTHORED = "AUTHORED";
+
+    static boolean isEmptyStructure(String structure) {
+        return structure == null || structure.isBlank() || "[]".equals(structure.trim());
+    }
+
     public LessonDto create(
             LessonDto dto, boolean isAdmin, Long callerInstitutionId, Long callerUserId, boolean callerIsOwner) {
         MiddleCategory middleCategory = findMiddleCategory(dto.getMiddleCategoryId());
@@ -64,6 +70,7 @@ public class LessonService {
         entity.setLessonId(null);
         entity.setMiddleCategory(middleCategory);
         entity.setLessonComponentStructure(normalizeStructure(entity.getLessonComponentStructure()));
+        if (!isEmptyStructure(entity.getLessonComponentStructure())) entity.setContentSource(AUTHORED);
 
         return lessonMapper.toDto(lessonRepository.save(entity));
     }
@@ -87,6 +94,8 @@ public class LessonService {
         String structure = entity.getLessonComponentStructure();
         entity.setLessonComponentStructure(normalizeStructure(
                 structure != null ? structure : existing.getLessonComponentStructure()));
+        // Rebuilt from the DTO, so carry over what the DTO does not hold.
+        entity.setContentSource(existing.getContentSource());
 
         return lessonMapper.toDto(lessonRepository.save(entity));
     }
@@ -114,6 +123,11 @@ public class LessonService {
         String structure = normalizeStructure(lessonDto.getLessonComponentStructure());
 
         lesson.setLessonComponentStructure(structure);
+        // A person writing an empty lesson authors it; editing a generated one keeps its origin
+        // (its edits are kept in the lesson's version history).
+        if (lesson.getContentSource() == null && isEmptyStructure(previous) && !isEmptyStructure(structure)) {
+            lesson.setContentSource(AUTHORED);
+        }
         lessonRepository.save(lesson);
 
         recordVersion(id, previous, structure, callerUserId, callerName);

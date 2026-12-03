@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button"
 
 import { BentoHeading } from "@/components/commons/bento.jsx"
+import { CertificationReferences } from "@/components/certifications/certification-references.jsx"
 
 import { BUBBLE_TONES } from "@/components/commons/bubble-card.jsx"
 import { LearnerEmptyState, toneForCertification } from "@/components/learner/learner-ui.jsx"
@@ -543,6 +544,8 @@ export default function LearnerCertificationDetailPage() {
                     })}
                   </ol>
               )}
+
+              <CertificationReferences certificationId={certificationId} className="mt-8" />
             </section>
 
             <aside className="course-sidebar">

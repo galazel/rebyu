@@ -53,6 +53,7 @@ import {
 import { prefetchAssessmentData } from "@/components/assessments/admin/assessments-tab.jsx"
 import CertificationPublishingChecklist from "@/components/assessments/admin/certification-publishing-checklist.jsx"
 import CertificationExamsSection from "@/components/assessments/admin/certification-exams-section.jsx"
+import { CertificationReferences } from "@/components/certifications/certification-references.jsx"
 import GenerateMoreDialog from "@/components/certifications/generate-more-dialog.jsx"
 import CertificationEditDialog from "@/components/certifications/certification-edit-dialog.jsx"
 import { departmentsFor } from "@/components/certifications/certification-details.jsx"
@@ -584,6 +585,11 @@ export default function ViewCertificationAdmin() {
               {majorCategories.length > 0 ? (
                   <CertificationExamsSection certification={certification} />
               ) : null}
+
+              <CertificationReferences
+                  certificationId={certification?.certificationId ?? certification?.id}
+                  admin
+              />
 
               <CertificationPublishingChecklist
                   certificationId={certification?.certificationId}

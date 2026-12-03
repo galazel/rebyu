@@ -1,8 +1,10 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { AlertCircleIcon, FileSpreadsheet, FileText, UploadIcon, XIcon } from "@/components/icons"
 
 import { formatBytes, useFileUpload } from "@/hooks/use-file-upload"
 import { Button } from "@/components/ui/button"
+import { DocumentProvenanceFields } from "@/components/certifications/document-provenance-fields.jsx"
+import { EMPTY_PROVENANCE, provenanceProblem } from "@/lib/document-provenance.js"
 import { cn } from "@/lib/utils"
 
 
@@ -42,12 +44,20 @@ export function DocumentUploadStep({ onFilesChange, error, disabled, optional = 
     multiple: true,
   })
 
+  // Where each document came from and whether REBYU may use it, keyed by the file's id.
+  const [provenance, setProvenance] = useState({})
+
   useEffect(() => {
     onFilesChange?.(
       files.map((item) => item.file),
       errors,
+      files.map((item) => provenance[item.id] ?? EMPTY_PROVENANCE),
     )
-  }, [files, errors, onFilesChange])
+  }, [files, errors, provenance, onFilesChange])
+
+  const setFor = (fileId) => (value) => setProvenance((current) => ({ ...current, [fileId]: value }))
+  const copyToAll = (fileId) =>
+      setProvenance((current) => Object.fromEntries(files.map((item) => [item.id, { ...current[fileId] }])))
 
   const problem = error || errors[0]
 
@@ -62,7 +72,9 @@ export function DocumentUploadStep({ onFilesChange, error, disabled, optional = 
           {description ??
             "The syllabus, exam guide, past papers or notes this certification should be built from. " +
               "Everything generated — the curriculum, lessons, questions and exams — is drawn from what " +
-              "you upload here, so add at least one document."}
+              "you upload here, so add at least one document."}{" "}
+          Record where each one came from and whether REBYU may use it: it is listed in the
+          certification's references.
         </p>
       </div>
 
@@ -138,11 +150,12 @@ export function DocumentUploadStep({ onFilesChange, error, disabled, optional = 
           </div>
 
           <ul className="space-y-2">
-            {files.map((file) => (
-              <li
-                key={file.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3"
-              >
+            {files.map((file) => {
+              const value = provenance[file.id] ?? EMPTY_PROVENANCE
+              const missing = provenanceProblem(value)
+              return (
+              <li key={file.id} className="rounded-xl border border-border bg-muted/30 p-3">
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <DocumentIcon fileName={file.file.name} />
 
@@ -165,8 +178,27 @@ export function DocumentUploadStep({ onFilesChange, error, disabled, optional = 
                 >
                   <XIcon aria-hidden="true" className="size-4" />
                 </Button>
+              </div>
+
+              <div className="mt-3 border-t border-border pt-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-foreground">
+                    Source and permission{" "}
+                    <span className={cn("font-normal", missing ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>
+                      {missing ? `— still needs ${missing}` : "— recorded"}
+                    </span>
+                  </p>
+                  {files.length > 1 && !missing ? (
+                    <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => copyToAll(file.id)}>
+                      Use for all documents
+                    </Button>
+                  ) : null}
+                </div>
+                <DocumentProvenanceFields value={value} onChange={setFor(file.id)} disabled={disabled} />
+              </div>
               </li>
-            ))}
+              )
+            })}
           </ul>
         </div>
       ) : null}

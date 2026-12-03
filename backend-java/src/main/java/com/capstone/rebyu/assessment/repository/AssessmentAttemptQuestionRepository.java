@@ -86,4 +86,28 @@ public interface AssessmentAttemptQuestionRepository
             """)
     List<Long> findSourceQuestionIdsServedOnExam(
             @Param("learnerId") Long learnerId, @Param("examId") Long examId);
+
+    /** One scored answer with the ability the learner had just before answering it. */
+    interface CalibrationResponseView {
+        Long getSourceQuestionId();
+        String getQuestionType();
+        Double getThetaBefore();
+        Boolean getIsCorrect();
+        java.math.BigDecimal getCredit();
+    }
+
+    /**
+     * Every scored answer on a submitted attempt that recorded the learner's ability before
+     * the question: the data ItemCalibrationService measures difficulty from.
+     */
+    @Query("""
+            SELECT q.sourceQuestionId AS sourceQuestionId, q.questionType AS questionType,
+                   q.thetaBefore AS thetaBefore, ans.isCorrect AS isCorrect, ans.credit AS credit
+            FROM AssessmentAttemptAnswer ans JOIN ans.attemptQuestion q JOIN q.attempt a
+            WHERE a.status = com.capstone.rebyu.assessment.entity.AssessmentAttempt.Status.SUBMITTED
+              AND q.thetaBefore IS NOT NULL
+              AND ans.pendingManualEvaluation = false
+            ORDER BY q.sourceQuestionId
+            """)
+    List<CalibrationResponseView> findCalibrationResponses();
 }

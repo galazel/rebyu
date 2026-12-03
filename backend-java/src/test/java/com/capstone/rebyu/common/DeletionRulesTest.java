@@ -104,7 +104,7 @@ class DeletionRulesTest {
     @Test
     void deletingLearnerErasesOnlyTheirRecordsAndQueuesAllExternalCleanup() {
         var events = mock(ApplicationEventPublisher.class);
-        var service = new AccountDeletionService(jdbc, cascade, cleanup, events);
+        var service = new AccountDeletionService(jdbc, cascade, cleanup, events, mock(InstitutionService.class));
         tx.executeWithoutResult(status -> service.deleteLearner(1L));
         assertEquals(0, count("learners", "learner_id = 1"));
         assertEquals(0, count("users", "user_id = 1"));

@@ -26,7 +26,7 @@ Corbett & Anderson (1995). Tracks the probability that a learner knows one lesso
 | `guess` | 0.25 | chance of answering right **without** knowing (4-option MCQ) |
 | `slip` | 0.10 | chance of answering wrong **while** knowing (misread, typo) |
 | `learn` | 0.08 | chance of picking it up by attempting the question |
-| `forget` | 0.0 | chance of losing it (unused) |
+| `forget` | 0.03 | chance of losing it between attempts (the Java in-session copy uses 0) |
 
 Defined in `python-backend/app/core/config.py:186` as `fallback_*`, and mirrored in
 `backend-java/.../adaptive/config/AdaptiveProperties.java` for the live engine.
@@ -83,7 +83,7 @@ predicted_correct = p · (1 − slip) + (1 − p) · guess
 
 The model's prediction before seeing the answer.
 
-## Worked example — starting at p = 0.30
+## Worked example — starting at p = 0.30 (forget = 0.03)
 
 **Correct answer**
 
@@ -91,10 +91,10 @@ The model's prediction before seeing the answer.
 top       = 0.30 × 0.90 = 0.27
 bottom    = 0.27 + (0.70 × 0.25) = 0.445
 posterior = 0.27 / 0.445 = 0.61
-mastery   = 0.61 + (0.39 × 0.08) = 0.64
+mastery   = 0.61 × 0.97 + (0.39 × 0.08) = 0.62
 ```
 
-**0.30 → 0.64**
+**0.30 → 0.62**
 
 **Wrong answer**
 
@@ -102,7 +102,7 @@ mastery   = 0.61 + (0.39 × 0.08) = 0.64
 top       = 0.30 × 0.10 = 0.03
 bottom    = 0.03 + (0.70 × 0.75) = 0.555
 posterior = 0.03 / 0.555 = 0.054
-mastery   = 0.054 + (0.946 × 0.08) = 0.13
+mastery   = 0.054 × 0.97 + (0.946 × 0.08) = 0.13
 ```
 
 **0.30 → 0.13**
@@ -111,10 +111,10 @@ mastery   = 0.054 + (0.946 × 0.08) = 0.13
 
 ```
 posterior = 0.5 × 0.61 + 0.5 × 0.054 = 0.33
-mastery   = 0.33 + (0.67 × 0.08) = 0.38
+mastery   = 0.33 × 0.97 + (0.67 × 0.08) = 0.37
 ```
 
-**0.30 → 0.38**
+**0.30 → 0.37**
 
 A wrong answer moves mastery further than a right one. That is correct: with a 25%
 guess rate a single right answer is weak evidence, while with only a 10% slip rate a

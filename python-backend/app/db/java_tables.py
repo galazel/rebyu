@@ -140,6 +140,7 @@ lessons = Table(
     Column("middle_category_id", BigInteger, nullable=False),
     Column("name", String(150), nullable=False),
     Column("lesson_component_structure", JSONB, nullable=False),
+    Column("content_source", String(30)),
 )
 
 users = Table(
@@ -198,6 +199,9 @@ questions = Table(
     Column("parent_question_id", BigInteger),
     Column("created_at", DateTime),
     Column("explanation", Text),
+    # Provenance; written only once the Java backend has added the columns.
+    Column("source", String(30)),
+    Column("source_reference", String(500)),
 )
 
 choices = Table(

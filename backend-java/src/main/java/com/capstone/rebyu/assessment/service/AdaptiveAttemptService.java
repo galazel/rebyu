@@ -315,7 +315,7 @@ public class AdaptiveAttemptService {
             if (lessonId != null) {
                 BktModel.Params bkt = state.getParamsByLesson().getOrDefault(lessonId, defaultBkt());
                 double p = state.getPKnownByLesson().getOrDefault(lessonId, bkt.prior());
-                state.getPKnownByLesson().put(lessonId, BktModel.update(p, correct, bkt));
+                state.getPKnownByLesson().put(lessonId, BktModel.update(p, correct, forQuestionType(bkt, item.getQuestionType())));
             }
             state.setAnsweredCount(state.getAnsweredCount() + 1);
         }
@@ -332,7 +332,7 @@ public class AdaptiveAttemptService {
         if (cached != null) return cached.params();
         Question source = loadQuestion(questionId);
         return source == null ? IrtModel.defaultParams(null)
-                : IrtModel.defaultParams(source.getDifficultyLevel(), AdaptivePolicy.discrimination(source.getQuestionType()));
+                : AdaptivePolicy.itemParams(source.getDifficultyLevel(), source.getIrtDifficulty(), source.getQuestionType());
     }
 
     private CachedPool cachedPool(Exam exam) {
@@ -581,7 +581,7 @@ public class AdaptiveAttemptService {
         if (lessonId != null) {
             BktModel.Params bkt = state.getParamsByLesson().getOrDefault(lessonId, defaultBkt());
             double p = state.getPKnownByLesson().getOrDefault(lessonId, bkt.prior());
-            state.getPKnownByLesson().put(lessonId, BktModel.update(p, correct, bkt));
+            state.getPKnownByLesson().put(lessonId, BktModel.update(p, correct, forQuestionType(bkt, source.getQuestionType())));
         }
 
         return verdictOf(attempt, item, answer, source, subs);
@@ -839,7 +839,8 @@ public class AdaptiveAttemptService {
         if (views.isEmpty()) return List.of();
         List<Candidate> out = new ArrayList<>(views.size());
         for (QuestionSelectionView view : views) {
-            ItemParams params = IrtModel.defaultParams(view.getDifficultyLevel(), AdaptivePolicy.discrimination(view.getQuestionType()));
+            ItemParams params = AdaptivePolicy.itemParams(
+                    view.getDifficultyLevel(), view.getIrtDifficulty(), view.getQuestionType());
             out.add(new Candidate(view.getQuestionId(), view.getLessonId(), view.getQuestionType(),
                     view.getQuestionText(), params, AdaptivePolicy.isWorkspaceType(view.getQuestionType())));
         }
@@ -850,7 +851,13 @@ public class AdaptiveAttemptService {
     private ItemParams itemParamsOf(Exam exam, Question source) {
         Candidate cached = cachedPool(exam).candidates().get(source.getQuestionId());
         if (cached != null) return cached.params();
-        return IrtModel.defaultParams(source.getDifficultyLevel(), AdaptivePolicy.discrimination(source.getQuestionType()));
+        return AdaptivePolicy.itemParams(source.getDifficultyLevel(), source.getIrtDifficulty(), source.getQuestionType());
+    }
+
+    /** A typed answer cannot be guessed from options, so its guess is near zero. */
+    private BktModel.Params forQuestionType(BktModel.Params bkt, String questionType) {
+        if (!AdaptivePolicy.isTypedAnswer(questionType)) return bkt;
+        return new BktModel.Params(bkt.prior(), bkt.learn(), properties.getTypedAnswerGuess(), bkt.slip());
     }
 
     private BktModel.Params defaultBkt() {

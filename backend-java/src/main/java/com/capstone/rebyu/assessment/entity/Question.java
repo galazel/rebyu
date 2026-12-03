@@ -92,6 +92,31 @@ public class Question {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    /**
+     * Where the question came from: OFFICIAL_PAST_PAPER, AI_GENERATED, AUTHORED or
+     * IMPORTED_DOCUMENT. Null on questions created before this was recorded.
+     */
+    @Column(name = "source", length = 30)
+    private String source;
+
+    /** The citation or document it came from, e.g. "(2019A, FE, Subject-A, Q12)". */
+    @Column(name = "source_reference", length = 500)
+    private String sourceReference;
+
+    /**
+     * The IRT difficulty measured from learners' answers (ItemCalibrationService). Null until
+     * enough answers exist; the adaptive engine then uses the label's default b instead.
+     */
+    @Column(name = "irt_difficulty")
+    private Double irtDifficulty;
+
+    /** How many scored answers the measured difficulty rests on. */
+    @Column(name = "irt_response_count")
+    private Integer irtResponseCount;
+
+    @Column(name = "irt_calibrated_at")
+    private LocalDateTime irtCalibratedAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_department_id")
     @ToString.Exclude

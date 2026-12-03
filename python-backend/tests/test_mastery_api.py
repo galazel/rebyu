@@ -22,7 +22,7 @@ def test_mastery_event_is_processed_and_idempotent(client) -> None:
     assert first_body["attempt_count"] == 1
     assert first_body["parameters_used"]["guess"] == 0.20
     assert first_body["parameters_used"]["slip"] == 0.15
-    assert first_body["parameters_used"]["learn"] == 0.08
+    assert first_body["parameters_used"]["learn"] == 0.02
     assert first_body["parameters_used"]["model_variant"] == "smart_defaults"
 
     duplicate = client.post("/api/v1/bkt/mastery/events", json=payload)
@@ -54,3 +54,27 @@ def test_smart_defaults_are_the_parameters(client) -> None:
     body = response.json()
     assert body["parameters_used"]["model_variant"] == "smart_defaults"
     assert body["parameters_used"]["prior"] == 0.30
+
+
+def test_a_typed_answer_has_almost_no_guess(client) -> None:
+    def guess_for(question_type, event_id):
+        response = client.post(
+            "/api/v1/bkt/mastery/events",
+            json={
+                "source_event_id": event_id,
+                "learner_id": 12,
+                "lesson_id": 501,
+                "question_id": 77,
+                "is_correct": True,
+                "difficulty_level": "EASY",
+                "assessment_type": "LESSON_QUIZ",
+                "question_type": question_type,
+            },
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["parameters_used"]["guess"]
+
+    assert guess_for("SHORT_ANSWER", "typed:1") == 0.02
+    assert guess_for("critical_thinking", "typed:2") == 0.02
+    assert guess_for("MCQ", "typed:3") > 0.02
+    assert guess_for(None, "typed:4") > 0.02

@@ -232,6 +232,7 @@ class AdaptiveAttemptServiceTest {
         when(question.getQuestionType()).thenReturn("MULTIPLE_CHOICE");
         when(question.getQuestionText()).thenReturn(text);
         when(question.getDifficultyLevel()).thenReturn(difficulty);
+        when(question.getIrtDifficulty()).thenReturn(null);
         return question;
     }
 }

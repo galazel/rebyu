@@ -527,6 +527,7 @@ async def invoke_question_agent(
                 scope, dropped, len(result.questions),
             )
         final = kept if count is None else kept[:count]
+        final = await rebalance_giveaway_options(scope, context, final)
         await fill_diagram_references(final)
         final = await verify_programming_questions(final)
         return QuestionBatch(scope=scope, questions=final)
@@ -628,6 +629,7 @@ async def invoke_question_agent(
         )
 
     final = questions[:count]
+    final = await rebalance_giveaway_options(scope, context, final)
     await fill_diagram_references(final)
     final = await verify_programming_questions(final)
     return QuestionBatch(scope=scope, questions=final)
@@ -665,6 +667,108 @@ async def _repair_dropped(scope: str, context: str, dropped: list, seen, questio
     kept = _take_new(result.questions, seen, questions)
     logger.info("Repaired %d of %d invalid question(s) for %.40s", kept, len(dropped), scope)
     return kept
+
+
+_REBALANCE_ROUNDS = 2
+_REBALANCE_MIN_STEM_SIMILARITY = 0.85
+
+
+def _correct_set(question: Any) -> set[int]:
+    if question.question_type == "MULTIPLE_ANSWER":
+        return set(question.correct_choice_indices or [])
+    return {question.correct_choice_index} if question.correct_choice_index is not None else set()
+
+
+def _giveaways(questions: list) -> list[tuple[int, str]]:
+    """Every choice question whose options point at the answer by their length."""
+    from app.schemas.certification.question_schema import length_giveaway
+
+    found: list[tuple[int, str]] = []
+    for index, question in enumerate(questions):
+        if question.question_type not in ("MCQ", "MULTIPLE_ANSWER") or not question.choices:
+            continue
+        reason = length_giveaway(question.choices, _correct_set(question))
+        if reason:
+            found.append((index, reason))
+    return found
+
+
+def _same_question(original: Any, repaired: Any) -> bool:
+    """Whether a rebalanced question is still the original with only its options reworded."""
+    from difflib import SequenceMatcher
+
+    if repaired.question_type != original.question_type:
+        return False
+    if len(repaired.choices) != len(original.choices) or _correct_set(repaired) != _correct_set(original):
+        return False
+    stem_a = " ".join(original.question.split()).lower()
+    stem_b = " ".join(repaired.question.split()).lower()
+    return SequenceMatcher(None, stem_a, stem_b).ratio() >= _REBALANCE_MIN_STEM_SIMILARITY
+
+
+async def rebalance_giveaway_options(scope: str, context: str, questions: list) -> list:
+    """Rewrites the options of every question whose correct answer stands out by length.
+
+    The model writes the right answer with the care that makes it defensible and the
+    distractors short, so "pick the longest" passed whole generated banks (79.9% of the
+    CHRM and CIE keys were the longest option). The per-question rule only logged it,
+    and the batch rule only warned, so nothing made it change. Here each such question
+    goes back for its options to be evened out, keeping its stem and its key. A repair
+    is taken only when it is the same question and now passes the length rule; one that
+    still fails keeps the original, so no sound question is lost.
+    """
+    from app.schemas.certification.question_schema import length_giveaway
+
+    if not questions:
+        return questions
+    fixed_total = 0
+    for _ in range(_REBALANCE_ROUNDS):
+        flagged = _giveaways(questions)
+        if not flagged:
+            break
+        listing = "\n\n".join(
+            f"QUESTION {n + 1} -- problem: {reason}\n"
+            f"{json.dumps(questions[index].model_dump(), ensure_ascii=False, default=str)}"
+            for n, (index, reason) in enumerate(flagged)
+        )
+        instructions = (
+            f"Rebalance the answer options of these {len(flagged)} question(s). In each one the "
+            "correct option gives itself away by its length. Keep the stem word for word, keep "
+            "the question type, the number of options, and which option(s) are correct, in the "
+            "same positions. Rewrite only the option texts and their explanations: make every "
+            "wrong option a specific, plausible misconception about as long and as detailed as "
+            "the correct one, or tighten the correct one, so that the correct option is no more "
+            "than 5 characters longer than the longest wrong option and the shortest option is "
+            "at least 75% as long as the longest. Count the characters before you answer. "
+            f"Return exactly {len(flagged)} question(s), in the same order.\n\n{listing}"
+        )
+        try:
+            result = await invoke_agent(
+                get_question_generation_agent,
+                build_question_batch_prompt(scope, context, instructions),
+            )
+        except Exception as error:  # noqa: BLE001 -- the originals are still usable
+            logger.warning("Rebalancing %d giveaway question(s) for %.40s failed (%s)",
+                           len(flagged), scope, error)
+            break
+        repaired = list(result.questions)
+        fixed = 0
+        for slot, (index, _) in enumerate(flagged):
+            if slot >= len(repaired):
+                break
+            candidate = repaired[slot]
+            if not _same_question(questions[index], candidate):
+                continue
+            if length_giveaway(candidate.choices, _correct_set(candidate)):
+                continue
+            questions[index] = candidate
+            fixed += 1
+        fixed_total += fixed
+    left = len(_giveaways(questions))
+    if fixed_total or left:
+        logger.info("Rebalanced the options of %d question(s) for %.40s; %d still lean on length",
+                    fixed_total, scope, left)
+    return questions
 
 
 def questions_as_dicts(batch: QuestionBatch) -> list[dict]:

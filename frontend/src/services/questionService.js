@@ -97,6 +97,10 @@ export async function generateQuestionsFromFiles(
     ;(files ?? []).forEach((file) => {
         formData.append("files", file)
     })
+    // Where each document came from and whether REBYU may use it, one entry per file.
+    if ((files ?? []).length && options.sources) {
+        formData.append("sourcesJson", JSON.stringify(options.sources))
+    }
 
     return await base("ai/questions/generate", {
         method: "POST",

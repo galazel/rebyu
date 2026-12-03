@@ -29,6 +29,17 @@ import pandas as pd
 from app.core.config import get_settings
 
 DIFFICULTIES = ("EASY", "AVERAGE", "HARD")
+
+# Question types the learner answers by typing, working or drawing. Their guess is
+# near zero: there is no option to land on by luck. CRITICAL_THINKING is how
+# programming and diagram tasks are stored.
+TYPED_ANSWER_TYPES = frozenset({
+    "SHORT_ANSWER", "DESCRIPTIVE", "PROBLEM_SOLVING", "PROGRAMMING", "DIAGRAM", "CRITICAL_THINKING",
+})
+
+
+def is_typed_answer(question_type: str | None) -> bool:
+    return (question_type or "").strip().upper() in TYPED_ANSWER_TYPES
 ASSESSMENT_TYPES = (
     "DIAGNOSTIC", "LESSON_QUIZ", "MIDDLE_EXAM", "MAJOR_EXAM", "MOCK_EXAM", "KNOWLEDGE_CHECK", "GENERATED_QUIZ"
 )
@@ -44,8 +55,11 @@ class SmartDefaults:
     guess_by_difficulty: dict[str, float]
     slip_by_difficulty: dict[str, float]
     learn_by_assessment: dict[str, float]
+    guess_typed_answer: float = 0.02
 
-    def guess_for(self, difficulty: str | None) -> float:
+    def guess_for(self, difficulty: str | None, question_type: str | None = None) -> float:
+        if is_typed_answer(question_type):
+            return self.guess_typed_answer
         return self.guess_by_difficulty.get((difficulty or "").upper(), self.guess)
 
     def slip_for(self, difficulty: str | None) -> float:
@@ -64,6 +78,7 @@ class SmartDefaults:
             "guess_by_difficulty": dict(self.guess_by_difficulty),
             "slip_by_difficulty": dict(self.slip_by_difficulty),
             "learn_by_assessment": dict(self.learn_by_assessment),
+            "guess_typed_answer": self.guess_typed_answer,
         }
 
 
@@ -94,6 +109,7 @@ def smart_defaults() -> SmartDefaults:
             "KNOWLEDGE_CHECK": s.smart_learn_knowledge_check,
             "GENERATED_QUIZ": s.smart_learn_generated_quiz,
         },
+        guess_typed_answer=s.smart_guess_typed_answer,
     )
 
 

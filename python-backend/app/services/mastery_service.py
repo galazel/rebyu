@@ -99,6 +99,7 @@ def _find_ledger_duplicate(session: Session, payload: MasteryEventCreate) -> Mas
         lesson_id=payload.lesson_id,
         difficulty_level=payload.difficulty_level,
         assessment_type=payload.assessment_type,
+        question_type=payload.question_type,
     )
     probability = mastery.mastery_probability if mastery is not None else parameters.prior
     settings = get_settings()
@@ -169,6 +170,7 @@ def _process_mastery_event_once(session: Session, payload: MasteryEventCreate) -
         lesson_id=payload.lesson_id,
         difficulty_level=payload.difficulty_level,
         assessment_type=payload.assessment_type,
+        question_type=payload.question_type,
     )
 
     mastery = session.scalar(

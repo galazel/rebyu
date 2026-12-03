@@ -438,6 +438,10 @@ def resolve_media(sections: list[dict], document_visuals: list[dict] | None = No
             if result["url"] and result["sourceUrl"]:
                 data[source_url_key] = result["sourceUrl"]
                 data[source_name_key] = result["sourceName"]
+            elif result["url"] and result["sourceName"]:
+                # A figure cut from an uploaded reference document has no web address,
+                # but which document it came from is still its reference.
+                data[source_name_key] = result["sourceName"]
             data.setdefault("file", None)
 
         out.append({**block, "data": data})

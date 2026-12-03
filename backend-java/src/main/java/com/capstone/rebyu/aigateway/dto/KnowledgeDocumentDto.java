@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -20,4 +21,17 @@ public class KnowledgeDocumentDto {
     private LocalDateTime processedAt;
     private Long certificationId;
     private String useCase;
+
+    // Provenance; all null when it was never recorded.
+    private String sourceType;
+    private String publisher;
+    private String sourceUrl;
+    private String acquisitionMethod;
+    private LocalDate obtainedOn;
+    private String authenticity;
+    private String usagePermission;
+    private String permissionNote;
+    private String sha256;
+    private Long uploadedByUserId;
+    private LocalDateTime provenanceUpdatedAt;
 }

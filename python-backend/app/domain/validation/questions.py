@@ -156,7 +156,9 @@ MIN_MCQS_FOR_PATTERN_CHECKS = 8
 
 MAX_CORRECT_POSITION_SHARE = 0.5
 
-MAX_LONGEST_CORRECT_SHARE = 0.6
+# Chance is 25% for four options. 0.6 let a batch through where most keys were the
+# longest; generation now rebalances giveaways itself, so above 40% means it failed.
+MAX_LONGEST_CORRECT_SHARE = 0.4
 
 MAX_SAME_OPENING_SHARE = 0.4
 MIN_QUESTIONS_FOR_OPENING_CHECK = 6

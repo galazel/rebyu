@@ -395,6 +395,7 @@ class LessonKnowledgeCheckServiceTest {
             @Override public String getQuestionText() { return "Q" + questionId; }
             @Override public Long getOwnerDepartmentId() { return ownerDepartmentId; }
             @Override public String getQuestionType() { return "MULTIPLE_CHOICE"; }
+            @Override public Double getIrtDifficulty() { return null; }
         };
     }
 }

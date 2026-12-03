@@ -1,5 +1,6 @@
 """BKT parameters for one answer: the Smart Defaults, varied by the item's
-difficulty (guess/slip) and the assessment type (learn). There is no trained
+difficulty (guess/slip), whether it is answered by typing (guess near zero) and
+the assessment type (learn). There is no trained
 model at this scale -- see app/ml/smart_defaults.py for why."""
 
 from __future__ import annotations
@@ -37,12 +38,13 @@ def resolve_parameters(
     lesson_id: int,
     difficulty_level: str,
     assessment_type: str,
+    question_type: str | None = None,
 ) -> ResolvedParameters:
     defaults = smart_defaults()
     return ResolvedParameters(
         prior=defaults.prior,
         learn=defaults.learn_for(assessment_type),
-        guess=defaults.guess_for(difficulty_level),
+        guess=defaults.guess_for(difficulty_level, question_type),
         slip=defaults.slip_for(difficulty_level),
         forget=defaults.forget,
         model_variant="smart_defaults",

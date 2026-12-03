@@ -80,6 +80,7 @@ public class BktEventFactory {
                 ? answer.getAnsweredAt() : LocalDateTime.now()).toString();
 
         String rawDifficulty = null;
+        String questionType = question.getQuestionType();
         String lessonTitle = null;
         Long middleCategoryId = null;
         String middleCategoryTitle = null;
@@ -87,6 +88,9 @@ public class BktEventFactory {
         String majorCategoryTitle = null;
         if (sourceQuestion != null) {
             rawDifficulty = sourceQuestion.getDifficultyLevel();
+            if (sourceQuestion.getQuestionType() != null) {
+                questionType = sourceQuestion.getQuestionType();
+            }
             Lesson lesson = sourceQuestion.getLesson();
             if (lesson != null) {
                 lessonTitle = lesson.getName();
@@ -118,6 +122,7 @@ public class BktEventFactory {
                 score,
                 normalizeDifficulty(rawDifficulty),
                 normalizeAssessmentType(rawAssessmentType),
+                questionType,
                 occurredAt);
     }
 
@@ -134,7 +139,8 @@ public class BktEventFactory {
             Long questionId,
             boolean isCorrect,
             String rawDifficulty,
-            String rawAssessmentType) {
+            String rawAssessmentType,
+            String questionType) {
         return new BktMasteryEvent(
                 sourceEventId,
                 learnerId,
@@ -150,6 +156,7 @@ public class BktEventFactory {
                 isCorrect ? 1.0 : 0.0,
                 normalizeDifficulty(rawDifficulty),
                 normalizeAssessmentType(rawAssessmentType),
+                questionType,
                 LocalDateTime.now().toString());
     }
 

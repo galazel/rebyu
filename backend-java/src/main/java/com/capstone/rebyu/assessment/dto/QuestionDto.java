@@ -45,6 +45,12 @@ public class QuestionDto {
 
     private String explanation;
 
+    /** OFFICIAL_PAST_PAPER, AI_GENERATED, AUTHORED or IMPORTED_DOCUMENT; null when not recorded. */
+    private String source;
+
+    /** The citation or document the question came from. */
+    private String sourceReference;
+
     @NotNull
     private Long lessonId;
 

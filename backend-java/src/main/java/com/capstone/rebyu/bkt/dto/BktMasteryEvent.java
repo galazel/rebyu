@@ -19,6 +19,7 @@ public record BktMasteryEvent(
         @JsonProperty("score") Double score,
         @JsonProperty("difficulty_level") String difficultyLevel,
         @JsonProperty("assessment_type") String assessmentType,
+        @JsonProperty("question_type") String questionType,
         @JsonProperty("occurred_at") String occurredAt
 ) {
 }

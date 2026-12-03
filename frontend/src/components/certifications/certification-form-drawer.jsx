@@ -17,6 +17,7 @@ import { formatLocalDateTime, validateCertificationDetails } from "@/utils/certi
 
 import CertificationDetails, { departmentsFor } from "@/components/certifications/certification-details"
 import { REFERENCE_PROGRAM, useReferenceDetails } from "@/services/referenceService.js"
+import { documentsProvenanceProblem, toProvenancePayload } from "@/lib/document-provenance.js"
 import { DocumentUploadStep } from "@/components/certifications/document-upload-step.jsx"
 import { BadgeUploadStep } from "@/components/certifications/badge-upload-step.jsx"
 import { QuestionTypeChoice } from "@/components/certifications/question-type-choice.jsx"
@@ -188,6 +189,8 @@ export default function CertificationFormDrawer({
     const [submissionError, setSubmissionError] = useState("")
 
     const [sourceDocuments, setSourceDocuments] = useState([])
+    // Where each document came from and whether REBYU may use it, in upload order.
+    const [documentSources, setDocumentSources] = useState([])
     const [badgeImage, setBadgeImage] = useState(null)
     const [uploadPercent, setUploadPercent] = useState(0)
     const [processingSeconds, setProcessingSeconds] = useState(0)
@@ -215,7 +218,7 @@ export default function CertificationFormDrawer({
         mutateAsync: createWithAi,
         isPending: isBusy,
     } = useMutation({
-        mutationFn: async ({ payload, documents, mode, questionTypes: chosenTypes, badge, bankSize, lessons }) => {
+        mutationFn: async ({ payload, documents, sources, mode, questionTypes: chosenTypes, badge, bankSize, lessons }) => {
             const onUploadProgress = (event) =>
                 setUploadPercent(
                     event.total
@@ -225,7 +228,7 @@ export default function CertificationFormDrawer({
 
             if (!isExisting) {
                 return addCertificationWithAi(
-                    payload, documents, onUploadProgress, mode, chosenTypes, badge, bankSize, lessons
+                    payload, documents, onUploadProgress, mode, chosenTypes, badge, bankSize, lessons, sources
                 )
             }
 
@@ -239,6 +242,7 @@ export default function CertificationFormDrawer({
             await updateCertification(existingId, departments.length ? { ...merged, departments } : merged)
             if (badge) await setCertificationBadge(existingId, badge)
             await appendToCertificationWithAi(existingId, documents, {
+                sources,
                 reviewMode: mode,
                 questionTypes: chosenTypes,
                 questionBankSize: bankSize,
@@ -334,8 +338,9 @@ export default function CertificationFormDrawer({
         setSubmissionError("")
     }
 
-    const handleDocumentsChange = useCallback((documents) => {
+    const handleDocumentsChange = useCallback((documents, _errors, sources) => {
         setSourceDocuments(documents)
+        setDocumentSources(sources ?? [])
         setSubmissionError((current) =>
             documents.length > 0 ? "" : current
         )
@@ -354,6 +359,12 @@ export default function CertificationFormDrawer({
             setSubmissionError(
                 "Upload at least one document for the AI to build the certification from."
             )
+            return
+        }
+
+        const missingSource = documentsProvenanceProblem(sourceDocuments, documentSources)
+        if (missingSource) {
+            setSubmissionError(missingSource)
             return
         }
 
@@ -399,6 +410,7 @@ export default function CertificationFormDrawer({
             const savedCertification = await createWithAi({
                 payload,
                 documents: sourceDocuments,
+                sources: documentSources.map(toProvenancePayload),
                 mode: reviewMode,
                 questionTypes,
                 badge: badgeImage,

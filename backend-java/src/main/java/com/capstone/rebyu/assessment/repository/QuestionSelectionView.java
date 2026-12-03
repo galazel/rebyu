@@ -14,4 +14,7 @@ public interface QuestionSelectionView {
 
     String getQuestionType();
 
+    /** Difficulty measured from learners' answers; null until calibrated. */
+    Double getIrtDifficulty();
+
 }
