@@ -35,6 +35,11 @@ agg["correct_is_longest"] = longest & ~ties
 mcq = mcq.join(agg, on="question_id")
 norm = qs.question_text.str.lower().str.replace(r"source: \(.*$", "", regex=True).str.replace(r"\W+", " ", regex=True).str.strip()
 qs["dup_stem"] = norm.duplicated(keep=False) & (norm.str.len() > 20)
+# Stem AND options identical (a true repeat, not just a shared question wording).
+opts = (ch.assign(t=ch.choice_text.fillna("").str.lower().str.replace(r"\W+", " ", regex=True).str.strip())
+        .groupby("question_id").t.apply(lambda s: "|".join(sorted(s))))
+sig = norm + "##" + qs.question_id.map(opts).fillna("")
+qs["dup_item"] = sig.duplicated(keep=False) & (norm.str.len() > 20)
 
 out = {}
 for cls, q in qs.groupby("cls"):
@@ -49,9 +54,15 @@ for cls, q in qs.groupby("cls"):
         "mcq_every_choice_explained": float((m.choice_expl == 1).mean()) if len(m) else None,
         "mcq_correct_is_longest_text_only": float(m_text.correct_is_longest.mean()) if len(m_text) else None,
         "exact_duplicate_stem": float(q.dup_stem.mean()),
+        "exact_duplicate_stem_and_options": float(q.dup_item.mean()),
         "difficulty": q.difficulty_level.value_counts(normalize=True).round(3).to_dict(),
         "difficulty_ai_judged": float((q.difficulty_source == "AI_JUDGED").mean()),
     }
+
+
+m_txt = mcq[~mcq.has_img.fillna(False)]
+out["correct_is_longest_by_cert"] = {str(k): {"mcq": int(len(v)), "share": round(float(v.correct_is_longest.mean()), 3)}
+                                     for k, v in m_txt.groupby("cert")}
 
 
 def blocks(s):

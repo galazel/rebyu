@@ -1,4 +1,6 @@
-"""IRT, content prioritization, and item-quality metrics from the live log (read-only)."""
+"""IRT, content prioritization, and item-quality metrics from the live log (read-only).
+
+Learner accounts only: administrator and other staff accounts are left out (see clean.py)."""
 import json
 import warnings
 
@@ -36,12 +38,18 @@ with connect() as c:
       left join exams e on e.exam_id = a.exam_id left join exam_types et on et.exam_type_id = e.exam_type_id
       left join questions qu on qu.question_id = aq.source_question_id
       left join assessment_attempt_answers ans on ans.attempt_question_id = aq.attempt_question_id
+      join learners lr on lr.learner_id = a.learner_id
+      join users usr on usr.user_id = lr.user_id
+      join user_types ust on ust.user_type_id = usr.user_type_id and ust.user_type_text = 'LEARNER'
       where a.status = 'SUBMITTED'
     """, c)
     attempts = pd.read_sql("""
       select a.assessment_attempt_id, a.learner_id, a.adaptive, et.exam_type_text as exam_type, a.theta_current, a.theta_se,
              a.percentage, a.item_count, a.answered_count, a.correct_count, a.forfeited
       from assessment_attempts a left join exams e on e.exam_id = a.exam_id left join exam_types et on et.exam_type_id = e.exam_type_id
+      join learners lr on lr.learner_id = a.learner_id
+      join users usr on usr.user_id = lr.user_id
+      join user_types ust on ust.user_type_id = usr.user_type_id and ust.user_type_text = 'LEARNER'
       where a.status = 'SUBMITTED'
     """, c)
 

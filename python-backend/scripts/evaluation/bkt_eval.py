@@ -28,7 +28,7 @@ import bktem  # noqa: E402
 MIN_LESSON_ROWS = 30
 
 EPS = 1e-6
-df = pd.read_csv("events.csv", parse_dates=["occurred_at"])
+df = pd.read_csv("events_clean.csv", parse_dates=["occurred_at"])  # written by clean.py
 df = df.sort_values(["learner_id", "lesson_id", "occurred_at"]).reset_index(drop=True)
 df["order_id"] = np.arange(len(df))
 df["user_id"] = df.learner_id.astype(str)
