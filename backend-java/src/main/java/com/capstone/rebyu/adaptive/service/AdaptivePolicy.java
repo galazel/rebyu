@@ -93,8 +93,6 @@ public class AdaptivePolicy {
 
     /** One in four: the chance of picking a four-option MCQ's key by luck. */
     public static final double MCQ_GUESSING = 0.25;
-    /** One in two for true/false. */
-    public static final double TRUE_FALSE_GUESSING = 0.5;
     /**
      * About one in ten for a multiple-answer item: it is marked right only when every right
      * option is ticked, and a blind "Select 2" from five options lands on 1 of 10 pairs.
@@ -110,7 +108,6 @@ public class AdaptivePolicy {
         if (questionType == null) return 0.0;
         return switch (questionType.trim().toUpperCase()) {
             case "MCQ", "MULTIPLE_CHOICE" -> MCQ_GUESSING;
-            case "TRUE_FALSE" -> TRUE_FALSE_GUESSING;
             case "MULTIPLE_ANSWER" -> MULTIPLE_ANSWER_GUESSING;
             default -> 0.0;
         };

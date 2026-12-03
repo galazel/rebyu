@@ -155,7 +155,7 @@ record ItemParams(double a, double b, double c)
 |---|---|---|---|
 | **a** | discrimination — how sharply the item separates strong from weak | 0.2 – 4.0 | 1.0 |
 | **b** | difficulty, on the same scale as θ | −4.0 – 4.0 | see below |
-| **c** | guessing floor | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0.10 multiple-answer, 0 typed |
+| **c** | guessing floor | 0.0 – 0.25 | 0.25 MCQ, 0.10 multiple-answer, 0 typed |
 
 ```java
 DIFFICULTY_EASY    = -1.5

@@ -132,9 +132,9 @@ IRT places learner ability and item difficulty on a single common scale, so that
 | :---- | :---- | :---- | :---- |
 | a (discrimination) | how sharply the item separates stronger from weaker learners | 0.2 – 4.0 | 1.0 |
 | b (difficulty) | the item's position on the same scale as theta | −4.0 – 4.0 | −1.5 easy, 0.0 average, +1.5 hard, then measured from learners' answers |
-| c (guessing floor) | the lower asymptote, the chance of a correct answer at very low ability | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0.10 multiple-answer, 0 typed |
+| c (guessing floor) | the lower asymptote, the chance of a correct answer at very low ability | 0.0 – 0.25 | 0.25 MCQ, 0.10 multiple-answer, 0 typed |
 
-Critical-thinking items are assigned a higher discrimination, since they separate ability more sharply than recall items of the same nominal difficulty. The guessing floor c depends on the question type: 0.25 for multiple-choice questions (one chance in four), 0.5 for true-or-false questions, 0.10 for multiple-answer questions (every right option must be ticked, so a blind “Select 2 of 5” is right one time in ten), and 0 for typed answers, which cannot be guessed.
+Critical-thinking items are assigned a higher discrimination, since they separate ability more sharply than recall items of the same nominal difficulty. The guessing floor c depends on the question type: 0.25 for multiple-choice questions (one chance in four), 0.10 for multiple-answer questions (every right option must be ticked, so a blind “Select 2 of 5” is right one time in ten), and 0 for typed answers, which cannot be guessed.
 
 **Difficulty measured from learners' answers.** Every night, and whenever an administrator asks, REBYU measures how hard each question really is from the answers learners have given (`ItemCalibrationService`). For every question with at least 5 scored answers, it finds the difficulty b that best explains which learners answered it correctly, given each learner's ability score at the time, starting from the value of the question's label. The measured b is stored in `questions.irt_difficulty` and used in place of the label's value. Once a question has 30 or more answers, its easy, average, or hard label is also corrected when the measured b falls in another band (below −0.75 easy, above +0.75 hard).
 

@@ -51,7 +51,6 @@ class ItemCalibrationServiceTest {
     void eachQuestionTypeCarriesItsOwnGuess() {
         assertEquals(0.25, AdaptivePolicy.itemParams("EASY", null, "MCQ").c());
         assertEquals(0.25, AdaptivePolicy.itemParams("EASY", null, "MULTIPLE_CHOICE").c());
-        assertEquals(0.5, AdaptivePolicy.itemParams("EASY", null, "TRUE_FALSE").c());
         assertEquals(0.10, AdaptivePolicy.itemParams("EASY", null, "MULTIPLE_ANSWER").c());
         for (String typed : new String[]{"SHORT_ANSWER", "DESCRIPTIVE", "PROBLEM_SOLVING",
                 "PROGRAMMING", "DIAGRAM", "CRITICAL_THINKING"}) {
