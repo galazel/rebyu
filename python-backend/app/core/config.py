@@ -200,6 +200,9 @@ class Settings(BaseSettings):
     # picked by luck the way one of four options can, so its guess is near zero. With
     # 0.25 the pilot predicted short answers at 0.48 against 0.24 observed.
     smart_guess_typed_answer: float = 0.02
+    # A multiple-answer item ("Select 2 choices") is right only when every right option
+    # is ticked: a blind pick of 2 from 5 lands one time in ten, not one in four.
+    smart_guess_multiple_answer: float = 0.10
     smart_slip_easy: float = 0.08
     smart_slip_average: float = 0.10
     smart_slip_hard: float = 0.15

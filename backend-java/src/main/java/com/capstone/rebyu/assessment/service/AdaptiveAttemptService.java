@@ -854,10 +854,18 @@ public class AdaptiveAttemptService {
         return AdaptivePolicy.itemParams(source.getDifficultyLevel(), source.getIrtDifficulty(), source.getQuestionType());
     }
 
-    /** A typed answer cannot be guessed from options, so its guess is near zero. */
+    /**
+     * A typed answer cannot be guessed from options, so its guess is near zero; a
+     * multiple-answer item needs every right option ticked, so its guess is about one in ten.
+     */
     private BktModel.Params forQuestionType(BktModel.Params bkt, String questionType) {
-        if (!AdaptivePolicy.isTypedAnswer(questionType)) return bkt;
-        return new BktModel.Params(bkt.prior(), bkt.learn(), properties.getTypedAnswerGuess(), bkt.slip());
+        if (AdaptivePolicy.isTypedAnswer(questionType)) {
+            return new BktModel.Params(bkt.prior(), bkt.learn(), properties.getTypedAnswerGuess(), bkt.slip());
+        }
+        if (AdaptivePolicy.isMultipleAnswer(questionType)) {
+            return new BktModel.Params(bkt.prior(), bkt.learn(), properties.getMultipleAnswerGuess(), bkt.slip());
+        }
+        return bkt;
     }
 
     private BktModel.Params defaultBkt() {

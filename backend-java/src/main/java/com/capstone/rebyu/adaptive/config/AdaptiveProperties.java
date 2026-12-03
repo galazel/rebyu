@@ -52,6 +52,9 @@ public class AdaptiveProperties {
     private double defaultGuess = 0.25;
     // Guess for a typed answer, which cannot be picked by luck.
     private double typedAnswerGuess = 0.02;
+    // Guess for a multiple-answer item: every right option must be ticked, so luck lands it
+    // about one time in ten ("Select 2" from five options), not one in four.
+    private double multipleAnswerGuess = 0.10;
     private double defaultSlip = 0.10;
 
     private int bktParamsCacheMinutes = 10;

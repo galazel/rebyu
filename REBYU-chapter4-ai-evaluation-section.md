@@ -1,6 +1,6 @@
 **Evaluation of the AI Components**
 
-The survey results above measure how respondents judged the proposed mechanisms. This section measures how the deployed algorithms themselves performed on the data REBYU recorded. For each algorithm it states the evaluation metric, the result on the live response log, and what the result means for the system. All figures were computed on 3 December 2026 from a read-only copy of the production database and the Qdrant knowledge base. The scripts that produce them are kept in `python-backend/scripts/evaluation/` so every number can be reproduced.
+The survey results above measure how respondents judged the proposed mechanisms. This section measures how the deployed algorithms themselves performed on the data REBYU recorded. For each algorithm it states the evaluation metric, the result on the live response log, and what the result means for the system. All figures were computed on 3 December 2026 from a read-only copy of the production database and the Qdrant knowledge base. The scripts that produce them are kept with the system so every number can be reproduced.
 
 **Evaluation Data**
 
@@ -269,8 +269,8 @@ The remaining algorithms are deterministic or depend on outcomes that do not exi
 The evaluation shows that the two statistical models make useful predictions from the first weeks of use, without any fitting, and that the parameters were correctly left manual: fitting them to the pilot data made them worse on new learners. It also identified five improvements, and all five are now in the system, ready for the respondent cohort:
 
 1. the BKT learning rate is now about 0.02, the value the data supports;
-2. the BKT guess parameter is now 0.02 for typed-answer items;
-3. multiple-choice items now have a guessing floor c = 0.25 in the IRT model;
+2. the BKT guess parameter is now 0.02 for typed-answer items and 0.10 for multiple-answer items;
+3. multiple-choice items now have a guessing floor c = 0.25 in the IRT model, and multiple-answer items c = 0.10;
 4. each item's difficulty is now measured from response data, and its label corrected once enough answers exist;
 5. the option-length cue in the CHRM and CIE banks was removed (21.5%, against 25% by chance).
 

@@ -40,6 +40,11 @@ TYPED_ANSWER_TYPES = frozenset({
 
 def is_typed_answer(question_type: str | None) -> bool:
     return (question_type or "").strip().upper() in TYPED_ANSWER_TYPES
+
+
+def is_multiple_answer(question_type: str | None) -> bool:
+    return (question_type or "").strip().upper() == "MULTIPLE_ANSWER"
+
 ASSESSMENT_TYPES = (
     "DIAGNOSTIC", "LESSON_QUIZ", "MIDDLE_EXAM", "MAJOR_EXAM", "MOCK_EXAM", "KNOWLEDGE_CHECK", "GENERATED_QUIZ"
 )
@@ -56,10 +61,13 @@ class SmartDefaults:
     slip_by_difficulty: dict[str, float]
     learn_by_assessment: dict[str, float]
     guess_typed_answer: float = 0.02
+    guess_multiple_answer: float = 0.10
 
     def guess_for(self, difficulty: str | None, question_type: str | None = None) -> float:
         if is_typed_answer(question_type):
             return self.guess_typed_answer
+        if is_multiple_answer(question_type):
+            return self.guess_multiple_answer
         return self.guess_by_difficulty.get((difficulty or "").upper(), self.guess)
 
     def slip_for(self, difficulty: str | None) -> float:
@@ -79,6 +87,7 @@ class SmartDefaults:
             "slip_by_difficulty": dict(self.slip_by_difficulty),
             "learn_by_assessment": dict(self.learn_by_assessment),
             "guess_typed_answer": self.guess_typed_answer,
+            "guess_multiple_answer": self.guess_multiple_answer,
         }
 
 
@@ -110,6 +119,7 @@ def smart_defaults() -> SmartDefaults:
             "GENERATED_QUIZ": s.smart_learn_generated_quiz,
         },
         guess_typed_answer=s.smart_guess_typed_answer,
+        guess_multiple_answer=s.smart_guess_multiple_answer,
     )
 
 

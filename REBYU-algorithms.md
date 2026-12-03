@@ -23,7 +23,7 @@ Corbett & Anderson (1995). Tracks the probability that a learner knows one lesso
 | Parameter | Default | Meaning |
 |---|---|---|
 | `prior` | 0.30 | assumed chance of knowing it before any evidence |
-| `guess` | 0.25 (0.02 typed answers) | chance of answering right **without** knowing (4-option MCQ; a typed answer cannot be guessed) |
+| `guess` | 0.25 (0.10 multiple-answer, 0.02 typed answers) | chance of answering right **without** knowing (4-option MCQ; a multiple-answer item needs every right option, about 1 in 10; a typed answer cannot be guessed) |
 | `slip` | 0.10 | chance of answering wrong **while** knowing (misread, typo) |
 | `learn` | 0.02 (0.0125–0.03 by assessment type) | chance of picking it up by attempting the question; set from the pilot data, where every trained model agreed on 0.011–0.018 |
 | `forget` | 0.03 | chance of losing it between attempts (the Java in-session copy uses 0) |
@@ -155,7 +155,7 @@ record ItemParams(double a, double b, double c)
 |---|---|---|---|
 | **a** | discrimination — how sharply the item separates strong from weak | 0.2 – 4.0 | 1.0 |
 | **b** | difficulty, on the same scale as θ | −4.0 – 4.0 | see below |
-| **c** | guessing floor | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0 typed or multiple-answer |
+| **c** | guessing floor | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0.10 multiple-answer, 0 typed |
 
 ```java
 DIFFICULTY_EASY    = -1.5

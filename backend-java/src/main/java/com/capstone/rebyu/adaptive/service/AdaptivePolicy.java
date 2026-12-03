@@ -95,19 +95,29 @@ public class AdaptivePolicy {
     public static final double MCQ_GUESSING = 0.25;
     /** One in two for true/false. */
     public static final double TRUE_FALSE_GUESSING = 0.5;
+    /**
+     * About one in ten for a multiple-answer item: it is marked right only when every right
+     * option is ticked, and a blind "Select 2" from five options lands on 1 of 10 pairs.
+     */
+    public static final double MULTIPLE_ANSWER_GUESSING = 0.10;
 
     /**
      * An item's IRT lower asymptote (the 3PL "c"): the chance a learner who does not know the
-     * answer still gets it right. A typed, worked or drawn answer and an all-or-nothing
-     * multiple-answer item cannot be landed on by luck, so theirs is zero.
+     * answer still gets it right. A typed, worked or drawn answer cannot be landed on by luck,
+     * so theirs is zero.
      */
     public static double guessing(String questionType) {
         if (questionType == null) return 0.0;
         return switch (questionType.trim().toUpperCase()) {
             case "MCQ", "MULTIPLE_CHOICE" -> MCQ_GUESSING;
             case "TRUE_FALSE" -> TRUE_FALSE_GUESSING;
+            case "MULTIPLE_ANSWER" -> MULTIPLE_ANSWER_GUESSING;
             default -> 0.0;
         };
+    }
+
+    public static boolean isMultipleAnswer(String questionType) {
+        return questionType != null && "MULTIPLE_ANSWER".equals(questionType.trim().toUpperCase());
     }
 
     /**

@@ -40,19 +40,19 @@ Because a parameter fit requires many learners per skill before its estimates ar
 | Knowledge check | 0.015 |
 | Generated quiz | 0.0125 |
 
-**How the parameters were obtained: manually configured, not trained or pretrained.** The BKT parameters in REBYU were **manually configured** by the researchers. They were not *pretrained*: no parameter set was imported from an external model or a public dataset such as ASSISTments. They were not *independently trained* on REBYU's own data either. The pilot data was used in one place only: every model trained on it agreed on a learning rate between 0.011 and 0.018, so the learning rate was set to about 0.02 to match (Chapter IV). No fitting step runs anywhere in the deployed system. The value used for every answer is resolved by `resolve_parameters` in `python-backend/app/services/parameter_service.py`, which reads the Smart Defaults and records `model_variant = "smart_defaults"` with the event. Every event also stores the exact parameters it was updated with (`bkt_mastery_events.parameters_used`), so the configuration in force for any past answer can be audited.
+**How the parameters were obtained: manually configured, not trained or pretrained.** The BKT parameters in REBYU were **manually configured** by the researchers. They were not *pretrained*: no parameter set was imported from an external model or a public dataset such as ASSISTments. They were not *independently trained* on REBYU's own data either. The pilot data was used in one place only: every model trained on it agreed on a learning rate between 0.011 and 0.018, so the learning rate was set to about 0.02 to match (Chapter IV). No fitting step runs anywhere in the deployed system. For every answer, the system reads the Smart Defaults and records with the answer that they were used. Every answer also stores the exact parameters it was updated with, so the configuration in force for any past answer can be checked.
 
 *Initial model parameters and their basis.*
 
 | Parameter | Value | Basis |
 | :---- | :---- | :---- |
 | Prior P(L₀) | 0.30 | Within the range of initial-knowledge values reported for standard BKT (Corbett & Anderson, 1995). Set below 0.5 so that a lesson is treated as unknown until evidence says otherwise. |
-| Guess g | 0.25 (0.30 easy, 0.20 hard); 0.02 for typed answers | 0.25 is the chance of guessing one of four MCQ options. It is kept at or below 0.30, the bound above which a BKT model is considered degenerate (Baker, Corbett & Aleven, 2008). Typed answers cannot be guessed from options, so they use 0.02. |
+| Guess g | 0.25 (0.30 easy, 0.20 hard); 0.10 for multiple-answer; 0.02 for typed answers | 0.25 is the chance of guessing one of four MCQ options. It is kept at or below 0.30, the bound above which a BKT model is considered degenerate (Baker, Corbett & Aleven, 2008). A multiple-answer item needs every right option ticked, so a blind guess lands about one time in ten (0.10). Typed answers cannot be guessed from options, so they use 0.02. |
 | Slip s | 0.10 (0.08 easy, 0.15 hard) | Kept at or below 0.10 for ordinary items, the same degeneracy bound, and raised for hard items where careless errors are more likely. |
 | Learn t | 0.02 (0.0125–0.03 by assessment type) | Lower for the diagnostic, where no teaching precedes the item, and higher for middle- and major-category examinations, which follow lesson study. The overall level of about 0.02 matches the learning rate that every model trained on the pilot data agreed on (0.011 to 0.018). |
 | Forget f | 0.03 | Small, so a mastered lesson decays slowly between attempts. The in-session copy in the Java engine uses f = 0 because one attempt lasts minutes. |
 
-These values are configuration, not code. They are defined as `fallback_*` and `smart_*` settings in `python-backend/app/core/config.py` and can be overridden through `python-backend/.env`. The Java engine mirrors them in `backend-java/.../adaptive/config/AdaptiveProperties.java`.
+These values are configuration settings, not fixed in the program, so they can be changed without rewriting any code. The BKT service and the live adaptive engine use the same values.
 
 *Why the parameters were not trained.* EM estimation of BKT parameters needs many learners per lesson before its estimates are stable. With the pilot population available during development (11 learner accounts, a median of one answer per learner per lesson), a fit explains the few learners it saw rather than the population. Chapter IV tests this directly: parameters fitted by EM on held-out folds varied widely between folds (slip from 0.02 to 0.39), and they predicted unseen learners *less* accurately than the manual configuration (AUC 0.68 for one fitted parameter set shared by all lessons, 0.64 for parameters fitted per lesson, and 0.72 for the Smart Defaults).
 
@@ -132,9 +132,9 @@ IRT places learner ability and item difficulty on a single common scale, so that
 | :---- | :---- | :---- | :---- |
 | a (discrimination) | how sharply the item separates stronger from weaker learners | 0.2 – 4.0 | 1.0 |
 | b (difficulty) | the item's position on the same scale as theta | −4.0 – 4.0 | −1.5 easy, 0.0 average, +1.5 hard, then measured from learners' answers |
-| c (guessing floor) | the lower asymptote, the chance of a correct answer at very low ability | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0 typed |
+| c (guessing floor) | the lower asymptote, the chance of a correct answer at very low ability | 0.0 – 0.5 | 0.25 MCQ, 0.5 true/false, 0.10 multiple-answer, 0 typed |
 
-Critical-thinking items are assigned a higher discrimination, since they separate ability more sharply than recall items of the same nominal difficulty. The guessing floor c depends on the question type: 0.25 for multiple-choice questions (one chance in four), 0.5 for true-or-false questions, and 0 for typed answers and multiple-answer questions, which cannot be guessed in one try.
+Critical-thinking items are assigned a higher discrimination, since they separate ability more sharply than recall items of the same nominal difficulty. The guessing floor c depends on the question type: 0.25 for multiple-choice questions (one chance in four), 0.5 for true-or-false questions, 0.10 for multiple-answer questions (every right option must be ticked, so a blind “Select 2 of 5” is right one time in ten), and 0 for typed answers, which cannot be guessed.
 
 **Difficulty measured from learners' answers.** Every night, and whenever an administrator asks, REBYU measures how hard each question really is from the answers learners have given (`ItemCalibrationService`). For every question with at least 5 scored answers, it finds the difficulty b that best explains which learners answered it correctly, given each learner's ability score at the time, starting from the value of the question's label. The measured b is stored in `questions.irt_difficulty` and used in place of the label's value. Once a question has 30 or more answers, its easy, average, or hard label is also corrected when the measured b falls in another band (below −0.75 easy, above +0.75 hard).
 
@@ -184,32 +184,18 @@ Ratings of 75 and above are reported as *Advanced*, 50 and above as *Proficient*
 
 **Algorithm 2 — adaptive item selection.** Equation 7 decides which item is most informative, but a usable examination must also cover the syllabus, concentrate on weak lessons, avoid repeating questions, and preserve a realistic mix of question types. The selector therefore applies the information criterion inside a sequence of filters.
 
-```
-Input : session state (θ, served items, per-lesson p(known), pool counts),
-        candidate pool, settings (explorationWeight, topK, softStart)
-Output: the next question, or none
+The selector chooses the next question in these steps:
 
-1  discard candidates already served in this attempt, and any whose stem
-   duplicates or closely resembles a stem already served
-2  keep only candidates whose |b − θ| is within 0.75 of the closest
-   available item, so the served item sits at the learner's level
-3  group the survivors into four exposure tiers — UNSEEN, NEW_THIS_CYCLE,
-   SEEN_THIS_CYCLE, REPEAT — and retain only the best tier present, so a
-   question is reused only when nothing fresher exists
-4  focus plan: lessons whose p(known) < 0.50 are weak; allocate 50 % of the
-   paper across them in proportion to (1 − p(known)), and the remaining 50 %
-   across the other lessons in proportion to pool size
-5  choose the lesson maximising
-        coverageDeficit + explorationWeight · p(known)·(1 − p(known)) + noise
-   where coverageDeficit = max(0, targetShare − servedShare)
-6  within that lesson and tier, rank candidates by
-        I(θ, item) × typeWeight(item),
-   typeWeight = max(0.15, 1 + 3·(targetShare_type − servedShare_type))
-7  on the first item of a soft-start attempt, restrict to |b − μ₀| ≤ 1.0
-8  return a uniformly random pick from the top-K of the ranking
-```
+1. It skips questions already shown in this attempt, and questions that are the same as or very close to one already shown.
+2. It keeps only questions close to the learner's current level.
+3. It prefers questions the learner has never seen. A question is used again only when no fresher one is left.
+4. It splits the paper in half. One half goes to the learner's weak lessons (mastery below 50%), and the weakest lessons get the most questions. The other half covers the rest of the syllabus.
+5. It chooses the lesson that is furthest behind its share, with a small preference for lessons the system is least sure about.
+6. Within that lesson, it ranks the questions by how much each one will show about the learner's ability, while keeping the mix of question types close to the real examination.
+7. For the first question of an attempt, it starts near the learner's expected level.
+8. It picks at random from the few best questions, so two learners at the same level do not get identical papers.
 
-Step 4 is the mechanism behind the platform's weak-topic focus: half of every adaptive paper is drawn from the lessons the learner's BKT estimates mark as weak, weighted so that the weakest lesson receives the largest share. Step 5 adds an exploration term, p(1 − p), which is largest where the mastery estimate is most uncertain, so the paper also investigates lessons the system knows least about. Step 6 keeps the question-type mix close to the mix of the real certification paper. Step 8 randomises within the top-K rather than always serving the single most informative item, which prevents two learners of equal ability from receiving identical papers.
+In this way, half of every adaptive paper works on the learner's weak lessons, the rest still covers the whole syllabus, and the mix of question types stays close to the real examination.
 
 **Worked example.** Starting from θ = 0 with σ = 1.7, a = 1.0, and c = 0 (a typed-answer item).
 
@@ -229,19 +215,10 @@ The AI Coach Support component uses retrieval-augmented generation grounded in v
 
 Both models are driven by the same event — a single submitted answer — but they run on different paths, because they are needed at different moments.
 
-```
-learner submits an answer
-        │
-        ├──► IRT  (Java, synchronous, inside the submit transaction)
-        │         Equations 6–11 update θ and σ for this attempt
-        │         Algorithm 2 selects the next question
-        │         Equations 12–13 produce the proficiency rating at the end
-        │
-        └──► BKT  (transactional outbox → Python service, asynchronous)
-                  Algorithm 1 updates mastery for the lesson behind the item
-                  feeds study-plan order, weak-topic lists, category
-                  priorities, and the readiness score
-```
+Every time a learner submits an answer, two things happen:
+
+- **IRT updates right away.** It adjusts the learner's ability estimate and picks the next question. At the end of the attempt, it gives the proficiency rating.
+- **BKT updates in the background.** It updates the learner's mastery of the lesson the question belongs to. This mastery decides the study plan order, the weak-topic lists, the category priorities and the readiness score.
 
 The IRT update is synchronous because the next question cannot be chosen until theta has moved. The BKT update travels through a transactional outbox: the mastery event is written to the database in the same transaction as the answer itself and delivered to the Python service afterwards by a dispatcher. A slow or unavailable AI service therefore never delays a learner's submission, and no mastery update can be lost, because an undelivered event remains in the outbox until it succeeds. For item selection within a live attempt, where a round trip to the Python service would be too slow, the Java engine maintains its own in-session copy of the binary BKT update using the same parameter defaults, and the authoritative, partial-credit, persisted estimate is the one maintained by the Python service.
 

@@ -78,3 +78,6 @@ def test_a_typed_answer_has_almost_no_guess(client) -> None:
     assert guess_for("critical_thinking", "typed:2") == 0.02
     assert guess_for("MCQ", "typed:3") > 0.02
     assert guess_for(None, "typed:4") > 0.02
+    # Every right option must be ticked: about one in ten, below a single-pick MCQ.
+    assert guess_for("MULTIPLE_ANSWER", "typed:5") == 0.10
+    assert guess_for("MCQ", "typed:6") > 0.10
