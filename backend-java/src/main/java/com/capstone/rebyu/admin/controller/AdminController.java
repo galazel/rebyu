@@ -38,11 +38,23 @@ public class AdminController {
         departmentService.getAccessible(institutionId, null, true, null), pending));
   }
 
+  /** Platform metrics, optionally for a window. `to` is inclusive. Figures the
+   *  window cannot honestly move -- head-counts, the catalog, live billing --
+   *  stay whole-platform, and the response's `window` says which those are. */
   @GetMapping("/metrics")
   public ResponseEntity<AdminMetricsService.PlatformMetrics> metrics(
-      @AuthenticationPrincipal Jwt jwt) {
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam(required = false)
+      @org.springframework.format.annotation.DateTimeFormat(iso =
+          org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+      @RequestParam(required = false)
+      @org.springframework.format.annotation.DateTimeFormat(iso =
+          org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
     guard.requireAdmin(jwt);
-    return ResponseEntity.ok(metricsService.platformMetrics());
+    if (from != null && to != null && to.isBefore(from)) {
+      throw new IllegalArgumentException("The end of the range cannot be before its start");
+    }
+    return ResponseEntity.ok(metricsService.platformMetrics(from, to));
   }
 
   @GetMapping("/payments")

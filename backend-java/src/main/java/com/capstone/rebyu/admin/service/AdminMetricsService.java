@@ -80,7 +80,9 @@ public class AdminMetricsService {
             long activeUsers,
             long learners,
             long learnersInCertification,
-            long activeEnrollments) {}
+            long activeEnrollments,
+            /** Accounts opened inside the requested window; every account when none was asked for. */
+            long newUsers) {}
 
     public record CatalogMetrics(
             long institutions,
@@ -126,22 +128,79 @@ public class AdminMetricsService {
             List<PaymentDto> recentPayments,
             List<MonthTrend> trends,
             PlanMix planMix,
-            ProMetrics pro) {}
+            ProMetrics pro,
+            Window window) {}
+
+    /**
+     * The window a request asked for, echoed back so a reader knows what the
+     * figures cover -- and which of them the window did not touch.
+     *
+     * Not every number can honestly take a date range. An attempt, an order and
+     * a sign-up each happen at a moment, so they can be counted inside a window.
+     * How many certifications exist, or how many subscriptions are live, is a
+     * reading of right now; there is no such thing as "the catalog during 2024"
+     * without history this schema does not keep. Those stay whole-platform
+     * counts whatever is asked for, and `scoped` names the ones that moved.
+     */
+    public record Window(
+            java.time.LocalDate from,
+            java.time.LocalDate to,
+            boolean bounded,
+            List<String> scoped,
+            List<String> wholePlatform) {}
+
+    private static final List<String> SCOPED_BY_WINDOW =
+            List.of("assessments", "sales.grossSales", "sales.paidOrders", "sales.pendingOrders",
+                    "recentPayments", "trends", "people.newUsers");
+
+    private static final List<String> ALWAYS_WHOLE_PLATFORM =
+            List.of("people.totalUsers", "people.learners", "people.learnersInCertification",
+                    "people.activeEnrollments", "catalog", "sales.activeSubscriptions",
+                    "sales.activeLicenses", "planMix", "pro", "learnersPerCertification");
 
     @Transactional(readOnly = true)
     public PlatformMetrics platformMetrics() {
-        return new PlatformMetrics(
-                people(), catalog(), assessments(), sales(),
-                learnersPerCertification(), recentPayments(), trends(), planMix(), pro());
+        return platformMetrics(null, null);
     }
 
-    private List<MonthTrend> trends() {
-        java.time.YearMonth current = java.time.YearMonth.now();
-        java.time.YearMonth first = current.minusMonths(5);
+    @Transactional(readOnly = true)
+    public PlatformMetrics platformMetrics(java.time.LocalDate from, java.time.LocalDate to) {
+        LocalDateTime start = from == null ? null : from.atStartOfDay();
+        // `to` is inclusive to the caller, so the half-open bound is the next day.
+        LocalDateTime end = to == null ? null : to.plusDays(1).atStartOfDay();
+        Window window = new Window(from, to, start != null || end != null,
+                SCOPED_BY_WINDOW, ALWAYS_WHOLE_PLATFORM);
+        return new PlatformMetrics(
+                people(start, end), catalog(), assessments(start, end), sales(start, end),
+                learnersPerCertification(), recentPayments(start, end), trends(start, end),
+                planMix(), pro(), window);
+    }
+
+    /* The months the trend covers: the requested window when there is one,
+       otherwise the last six, as before. Every month in the window gets a row
+       even where nothing happened, so a gap reads as a gap and not as missing
+       data. A very long window is capped: a chart of 400 bars helps nobody. */
+    private static final int MAX_TREND_MONTHS = 24;
+
+    private List<MonthTrend> trends(LocalDateTime windowFrom, LocalDateTime windowTo) {
+        java.time.YearMonth last = windowTo == null
+                ? java.time.YearMonth.now()
+                : java.time.YearMonth.from(windowTo.minusNanos(1));
+        java.time.YearMonth first = windowFrom == null
+                ? last.minusMonths(5)
+                : java.time.YearMonth.from(windowFrom);
+        if (first.isAfter(last)) {
+            first = last;
+        }
+        long months = java.time.temporal.ChronoUnit.MONTHS.between(first, last) + 1;
+        if (months > MAX_TREND_MONTHS) {
+            first = last.minusMonths(MAX_TREND_MONTHS - 1L);
+            months = MAX_TREND_MONTHS;
+        }
         LocalDateTime from = first.atDay(1).atStartOfDay();
         Map<String, long[]> counts = new java.util.LinkedHashMap<>();
         Map<String, BigDecimal[]> money = new java.util.LinkedHashMap<>();
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < months; i++) {
             String key = first.plusMonths(i).toString();
             counts.put(key, new long[4]);
             money.put(key, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
@@ -278,8 +337,10 @@ public class AdminMetricsService {
                 .toList();
     }
 
-    private List<PaymentDto> recentPayments() {
-        return orderRepository.findTop8ByStatusOrderByPaidAtDesc(LearnerOrder.Status.completed)
+    private List<PaymentDto> recentPayments(LocalDateTime from, LocalDateTime to) {
+        return orderRepository
+                .findPaidBetween(LearnerOrder.Status.completed, from, to,
+                        org.springframework.data.domain.PageRequest.of(0, 8))
                 .stream()
                 .map(order -> new PaymentDto(
                         order.getOrderId(),
@@ -306,14 +367,26 @@ public class AdminMetricsService {
                 : learner.getUsername();
     }
 
-    private PeopleMetrics people() {
+    /* Head-counts are a reading of now and stay whole-platform. The one figure a
+       window can honestly move is how many accounts were opened inside it, so
+       that is what `newUsers` carries; with no window it is every account. */
+    private PeopleMetrics people(LocalDateTime from, LocalDateTime to) {
+        long newUsers = userRepository.count();
+        if (from != null || to != null) {
+            List<Object> args = new java.util.ArrayList<>();
+            String bounds = clause("joined_at", from, to, args);
+            Long joined = jdbc.queryForObject(
+                    "select count(*) from users where true" + bounds, Long.class, args.toArray());
+            newUsers = joined == null ? 0 : joined;
+        }
         return new PeopleMetrics(
                 userRepository.count(),
                 userRepository.countByAccountStatus(User.AccountStatus.active),
                 learnerRepository.count(),
                 learnerCertificationRepository
                         .countDistinctLearnersByStatus(LearnerCertification.Status.active),
-                learnerCertificationRepository.countByStatus(LearnerCertification.Status.active));
+                learnerCertificationRepository.countByStatus(LearnerCertification.Status.active),
+                newUsers);
     }
 
     private CatalogMetrics catalog() {
@@ -330,10 +403,13 @@ public class AdminMetricsService {
        department's own paper. The same rule as every institution and learner figure. */
     private static final String OWN_ATTEMPTS =" join exams e on e.exam_id = a.exam_id left join exam_types et on et.exam_type_id = e.exam_type_id where a.status = 'SUBMITTED' and e.learner_id is null and e.owner_department_id is null and coalesce(e.target_scope,'') <> 'GENERATED' and coalesce(et.exam_type_text,'') not in ('GENERATED_QUIZ','GENERATED_FLASHCARD')";
 
-    private AssessmentMetrics assessments() {
+    private AssessmentMetrics assessments(LocalDateTime from, LocalDateTime to) {
+        List<Object> args = new java.util.ArrayList<>();
+        String bounds = clause("a.submitted_at", from, to, args);
         return jdbc.queryForObject("select count(*) g, count(*) filter (where a.passed) p, avg(a.percentage) av, "
                 + "count(*) filter (where a.submitted_at >= now() - interval '30 days') r "
-                + "from assessment_attempts a" + OWN_ATTEMPTS, (rs, i) -> {
+                + "from assessment_attempts a" + OWN_ATTEMPTS + bounds,
+                (rs, i) -> {
             long graded = rs.getLong("g");
             long passed = rs.getLong("p");
             double avg = rs.getDouble("av");
@@ -342,15 +418,38 @@ public class AdminMetricsService {
                     graded == 0 ? null : (int) Math.round(passed * 100.0 / graded),
                     noAvg ? null : (int) Math.round(avg),
                     rs.getLong("r"));
-        });
+        }, args.toArray());
     }
 
-    private SalesMetrics sales() {
+    /**
+     * An inclusive-start, exclusive-end bound on `column`, added to `args`.
+     *
+     * The clause is built rather than bound with nulls: PostgreSQL refuses a
+     * parameter whose type it cannot infer, and JdbcTemplate sends an untyped
+     * null for an absent bound. An open end simply contributes no clause.
+     */
+    private static String clause(String column, LocalDateTime from, LocalDateTime to, List<Object> args) {
+        StringBuilder sql = new StringBuilder();
+        if (from != null) {
+            sql.append(" and ").append(column).append(" >= ?");
+            args.add(java.sql.Timestamp.valueOf(from));
+        }
+        if (to != null) {
+            sql.append(" and ").append(column).append(" < ?");
+            args.add(java.sql.Timestamp.valueOf(to));
+        }
+        return sql.toString();
+    }
+
+    private SalesMetrics sales(LocalDateTime from, LocalDateTime to) {
+        // Live subscriptions and licences are a reading of now: a window cannot
+        // move them, so they stay whole-platform counts.
         return new SalesMetrics(
-                money(orderRepository.sumTotalAmountByStatus(LearnerOrder.Status.completed)),
+                money(orderRepository.sumTotalAmountByStatusPaidBetween(
+                        LearnerOrder.Status.completed, from, to)),
                 money(orderRepository.sumTotalAmountByStatusSince(
                         LearnerOrder.Status.completed, LocalDateTime.now().minusDays(30))),
-                orderRepository.countByStatus(LearnerOrder.Status.completed),
+                orderRepository.countByStatusPaidBetween(LearnerOrder.Status.completed, from, to),
                 orderRepository.countByStatus(LearnerOrder.Status.pending),
                 subscriptionRepository.countByStatusIn(LIVE_BILLING),
                 licenseRepository.countByLicenseStatusIn(LIVE_BILLING));

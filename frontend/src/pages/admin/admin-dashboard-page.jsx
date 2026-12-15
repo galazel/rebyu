@@ -46,6 +46,9 @@ function money(value) {
 
 const RETIRED_TILES = new Set(["admin-users", "admin-sales", "admin-pass-rate", "admin-partners"])
 
+/** How many past calendar years a report can be pulled for. */
+const REPORT_YEARS = 5
+
 const PERIODS = [
   { key: "week", label: "Week", hint: "Each day, last 7 days" },
   { key: "month", label: "Month", hint: "Each day, last 30 days" },
@@ -121,8 +124,8 @@ function MiniBars({ rows }) {
 export default function AdminDashboard() {
   const queryClient = useQueryClient()
   const metricsQuery = useQuery({
-    queryKey: ["admin-platform-metrics"],
-    queryFn: getPlatformMetrics,
+    queryKey: ["admin-platform-metrics", null, null],
+    queryFn: () => getPlatformMetrics(),
     retry: 1,
   })
 
@@ -242,26 +245,49 @@ export default function AdminDashboard() {
     [partnershipsQuery.data]
   )
 
-  /* Only the activity section is scoped to a window: the platform totals below
-     it are all-time counts, and the backend has no date-ranged version of them.
-     So the choice is named after the window it actually moves. */
-  const reportPeriods = PERIODS.map((option) => ({
-    value: option.key,
-    label: `Activity: ${option.hint.toLowerCase()}`,
-    presencePeriod: option.key,
-  }))
+  /* The years a report can cover. The backend scopes what happens at a moment
+     -- attempts, orders, sign-ups -- and leaves head-counts, the catalog and
+     live billing whole-platform; its `window` says which is which, and the
+     report repeats that so no one reads a total as a year's figure. */
+  const reportPeriods = useMemo(() => {
+    const thisYear = new Date().getFullYear()
+    return [
+      { value: "current", label: "Current view" },
+      ...Array.from({ length: REPORT_YEARS }, (_, i) => thisYear - i).map((year) => ({
+        value: String(year),
+        label: String(year),
+        from: `${year}-01-01`,
+        to: `${year}-12-31`,
+      })),
+      { value: "all", label: "All time" },
+    ]
+  }, [])
 
   const reportSections = async (chosen) => {
-    if (!chosen || chosen.presencePeriod === (presence?.period ?? period)) return buildSections()
-    const shown = await queryClient.fetchQuery({
-      queryKey: ["admin-presence", chosen.presencePeriod],
-      queryFn: () => getUserPresence(chosen.presencePeriod),
+    if (!chosen || chosen.value === "current") return buildSections()
+    const scoped = await queryClient.fetchQuery({
+      queryKey: ["admin-platform-metrics", chosen.from ?? null, chosen.to ?? null],
+      queryFn: () => getPlatformMetrics({ from: chosen.from, to: chosen.to }),
       staleTime: 60_000,
     })
-    return buildSections(shown)
+    return buildSections(presence, scoped)
   }
 
-  const buildSections = (shown = presence) => {
+  const buildSections = (shown = presence, source = metrics) => {
+    /* Read every figure off the payload handed in, so a report for a past year
+       shows that year rather than whatever the page is displaying. The window
+       the backend applied comes back with it. */
+    const srcPeople = source?.people ?? {}
+    const srcCatalog = source?.catalog ?? {}
+    const srcSales = source?.sales ?? {}
+    const srcAssessments = source?.assessments ?? {}
+    const srcPro = source?.pro ?? null
+    const srcPlanMix = source?.planMix ?? null
+    const srcPerCert = asArray(source?.learnersPerCertification)
+    const srcTrends = asArray(source?.trends)
+    const applied = source?.window ?? null
+    const windowed = Boolean(applied?.bounded)
+
     const range = PERIODS.find((option) => option.key === (shown?.period ?? period))
     const activityRows = asArray(shown?.history).map((point) => [
       point.bucket,
@@ -269,6 +295,17 @@ export default function AdminDashboard() {
       Number(point.totalUsers ?? 0),
     ])
     return [
+      ...(windowed
+        ? [{
+            title: "What this report covers",
+            columns: ["Field", "Value"],
+            rows: [
+              ["Window", `${applied.from ?? "start"} to ${applied.to ?? "today"}`],
+              ["Counted inside the window", "Assessment attempts, certification orders and their value, accounts opened, and the monthly trend"],
+              ["Whole-platform regardless of the window", "Head-counts, the certification catalog, live subscriptions and licences, learner plans, and Pro revenue — these describe the platform now, not the window"],
+            ],
+          }]
+        : []),
       {
         title: "Current platform presence (administrators excluded)",
         columns: ["Metric", "Value"],
@@ -286,37 +323,40 @@ export default function AdminDashboard() {
         title: "Platform summary",
         columns: ["Measure", "Value", "Definition"],
         rows: [
-          ["Learners", people.learners, "Learner accounts"],
-          ["Learners enrolled", people.learnersInCertification, "Distinct learners with at least one active certification enrollment"],
-          ["Active certification enrollments", people.activeEnrollments, "Each learner-certification relationship counts separately"],
-          ["Certifications", catalog.certifications, "All certifications in the catalog"],
-          ["Published certifications", catalog.publishedCertifications, "Catalog certifications currently published"],
-          ["Institutions onboarded", catalog.institutions, "Institution accounts on the platform"],
-          ["Partnership requests awaiting review", catalog.pendingPartnerships, "Requests in pending or under-review status"],
-          ["Completed certification orders", sales.paidOrders, "Completed learner certification orders, including free (₱0) ones"],
-          ["Pending certification orders", sales.pendingOrders, "Learner orders awaiting payment or completion"],
-          ["Live subscriptions", sales.activeSubscriptions, "Subscriptions in an active or trial state"],
-          ["Live institution licences", sales.activeLicenses, "Institution licences in an active or trial state"],
-          ["Graded attempts", assessments.gradedAttempts, "Submitted attempts on certification assessments (not AI practice or department papers)"],
-          ["Recorded Pro subscription revenue (PHP)", pro?.approvedRevenue, "Subscription payments with an active billing period"],
-          ["Recorded Pro revenue, past 30 days (PHP)", pro?.approvedRevenueLast30Days, "Subscription payments whose billing period began in the past 30 days"],
-          ["Learners on Pro", pro?.activePro, "Distinct learners with an active or trial Pro subscription"],
-          ["Pro payments awaiting approval", pro?.awaitingApproval, "Paid Pro subscriptions still awaiting review"],
-          ["Pro revenue awaiting approval (PHP)", pro?.awaitingRevenue, "Value of paid Pro subscriptions still awaiting review"],
+          ["Learners", srcPeople.learners, "Learner accounts"],
+          ["Learners enrolled", srcPeople.learnersInCertification, "Distinct learners with at least one active certification enrollment"],
+          ["Active certification enrollments", srcPeople.activeEnrollments, "Each learner-certification relationship counts separately"],
+          ["Certifications", srcCatalog.certifications, "All certifications in the catalog"],
+          ["Published certifications", srcCatalog.publishedCertifications, "Catalog certifications currently published"],
+          ["Institutions onboarded", srcCatalog.institutions, "Institution accounts on the platform"],
+          ["Partnership requests awaiting review", srcCatalog.pendingPartnerships, "Requests in pending or under-review status"],
+          ["Completed certification orders", srcSales.paidOrders, "Completed learner certification orders, including free (₱0) ones"],
+          ["Pending certification orders", srcSales.pendingOrders, "Learner orders awaiting payment or completion"],
+          ["Live subscriptions", srcSales.activeSubscriptions, "Subscriptions in an active or trial state"],
+          ["Live institution licences", srcSales.activeLicenses, "Institution licences in an active or trial state"],
+          ["Graded attempts", srcAssessments.gradedAttempts, "Submitted attempts on certification assessments (not AI practice or department papers)"],
+          ["Recorded Pro subscription revenue (PHP)", srcPro?.approvedRevenue, "Subscription payments with an active billing period"],
+          ["Recorded Pro revenue, past 30 days (PHP)", srcPro?.approvedRevenueLast30Days, "Subscription payments whose billing period began in the past 30 days"],
+          ["Learners on Pro", srcPro?.activePro, "Distinct learners with an active or trial Pro subscription"],
+          ["Pro payments awaiting approval", srcPro?.awaitingApproval, "Paid Pro subscriptions still awaiting review"],
+          ["Pro revenue awaiting approval (PHP)", srcPro?.awaitingRevenue, "Value of paid Pro subscriptions still awaiting review"],
         ],
       },
       {
         title: "Certification enrollment",
         columns: ["Certification", "Distinct learners", "Active enrollments"],
-        rows: learnersPerCertification.map((row) => [row.title, row.learners, row.enrollments]),
+        rows: srcPerCert.map((row) => [row.title, row.learners, row.enrollments]),
       },
       {
         title: "Learner plans",
         columns: ["Plan", "Learners"],
-        rows: planSlices.map((slice) => [slice.name, slice.value]),
+        rows: srcPlanMix
+          ? [["Free", srcPlanMix.freeLearners], ["Pro", srcPlanMix.proLearners],
+             ["Awaiting approval", srcPlanMix.awaitingApproval]]
+          : planSlices.map((slice) => [slice.name, slice.value]),
       },
       {
-        title: "Revenue and activity (last six months)",
+        title: `Revenue and activity (${windowed ? "months in this window" : "last six months"})`,
         columns: [
           "Month",
           "Certification sales (PHP)",
@@ -325,7 +365,9 @@ export default function AdminDashboard() {
           "New accounts",
           "Assessment attempts",
         ],
-        rows: trends.map((row) => [row.monthKey, row.sales, row.pro, row.approvals, row.users, row.attempts]),
+        rows: srcTrends.map((row) => [
+          row.month, row.certificationSales, row.proRevenue, row.proApprovals, row.newUsers, row.attempts,
+        ]),
       },
       {
         title: "Certification catalog",
