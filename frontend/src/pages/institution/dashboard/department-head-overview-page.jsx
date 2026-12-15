@@ -239,14 +239,14 @@ async function dashboardCsv(overview, metrics, metricBlocks = null) {
       /* Who finished. A department head is asked for this by name, so it stands
          on its own rather than being filtered out of the roster below. */
       title: "Certification badges earned",
-      columns: ["Learner", "Certification", "Program", "Section", "Completion (%)", "Average score (%)", "Lessons completed", "Graded attempts", "Mock exam passed on"],
+      columns: ["Learner", "Certification", "Program", "Section", "Completion (%)", "Average score (%)", "Lessons completed", "Graded attempts", "Badge earned on"],
       rows: overview.learners
         .filter((learner) => String(learner.status ?? "").toLowerCase() === "completed")
         .map((learner) => [
           learner.name, learner.certificationTitle, learner.programName, learner.sectionName,
           learner.averageProgress == null ? null : Math.round(Number(learner.averageProgress)),
           learner.averageScore, learner.lessonsCompleted, learner.gradedAttempts,
-          learner.mockExamPassedAt ?? "Not recorded",
+          learner.certificationCompletedAt ?? "Date not recorded",
         ]),
     },
     { title: "Learners", columns: LEARNER_COLUMNS, rows: overview.learners.map(learnerRow) },

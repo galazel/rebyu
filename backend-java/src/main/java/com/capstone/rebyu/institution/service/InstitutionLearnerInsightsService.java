@@ -53,6 +53,8 @@ public class InstitutionLearnerInsightsService {
             boolean mockExamPassed,
             Double bestMockExamScore,
             LocalDateTime mockExamPassedAt,
+            /** When the certification badge was earned; null until it is. */
+            LocalDateTime certificationCompletedAt,
             Long sectionId,
             String sectionName,
             Long certificationId,
@@ -541,6 +543,7 @@ public class InstitutionLearnerInsightsService {
                 mockPass != null,
                 mockPass == null ? null : mockPass.getBestScore(),
                 mockPass == null ? null : mockPass.getPassedAt(),
+                enrollment == null ? null : enrollment.getCompletedAt(),
                 assignee.getSection() != null ? assignee.getSection().getSectionId() : null,
                 assignee.getSection() != null ? assignee.getSection().getSectionName() : null,
                 certificationIdOf(assignee),

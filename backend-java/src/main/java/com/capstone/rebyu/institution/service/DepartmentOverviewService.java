@@ -105,7 +105,9 @@ public class DepartmentOverviewService {
             LearnerStatus status,
             String reason,
             LocalDateTime joinedAt,
-            LocalDateTime mockExamPassedAt) {}
+            LocalDateTime mockExamPassedAt,
+            /** When the certification badge was earned; null until it is. */
+            LocalDateTime certificationCompletedAt) {}
 
     /** A learner who has left the department, with their figures as they stood when they left. */
     public record FormerLearnerRow(
@@ -390,7 +392,8 @@ public class DepartmentOverviewService {
                 status,
                 reasonFor(status, m, now),
                 row.assignedAt(),
-                row.mockExamPassedAt());
+                row.mockExamPassedAt(),
+                row.certificationCompletedAt());
     }
 
     private static SectionRow sectionRow(InstitutionSection section, List<LearnerRow> learners, long pending) {
