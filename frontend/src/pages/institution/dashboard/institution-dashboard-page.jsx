@@ -279,19 +279,18 @@ async function dashboardReportSections(source) {
       ]),
     },
     {
-      /* Who finished. The panel asks for this by name, and it is the one
-         section a reader looks for first, so it stands on its own rather than
-         being filtered out of the enrollment table above. */
+      /* Who finished, and when. Only what the enrollment table above does not
+         already say: its figures are a page away, so repeating them here would
+         pad the section without adding anything. */
       title: "Certification badges earned",
-      columns: ["Learner", "Certification", "Department", "Completion (%)", "Lessons completed", "Graded attempts", "Attempt average score (%)", "Badge earned on"],
+      columns: ["Learner", "Certification", "Department", "Badge earned on"],
       rows: enrollments
         .filter((enrollment) => String(enrollment.status ?? "").toLowerCase() === "completed")
         .sort((a, b) => String(b.completedAt ?? "").localeCompare(String(a.completedAt ?? "")))
         .map((enrollment) => [
           enrollment.name, enrollment.certificationTitle,
           enrollment.departmentName ?? "Not in a department",
-          enrollment.progress, enrollment.lessonsCompleted, enrollment.gradedAttempts,
-          enrollment.averageScore, enrollment.completedAt ?? "Date not recorded",
+          enrollment.completedAt ?? "Date not recorded",
         ]),
     },
     {
