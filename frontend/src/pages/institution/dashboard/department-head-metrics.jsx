@@ -1,6 +1,6 @@
 import { Table } from "@/components/ui/table"
 import { useEffect, useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { cn } from "@/lib/utils"
 import {
   Award,
@@ -190,6 +190,181 @@ const GRID_LAYOUT = [
   { id: "dept-hard-assessments" },
 ]
 
+/** How many past calendar years a report can be pulled for. */
+const REPORT_YEARS = 5
+
+/** "1 January – 31 December 2026" from a pair of ISO days. */
+function periodLabelFor(from, to) {
+  if (!from && !to) return "All time"
+  const day = (iso) => {
+    const date = new Date(`${iso}T00:00:00`)
+    return Number.isNaN(date.getTime())
+      ? iso
+      : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+  }
+  if (!from) return `Up to ${day(to)}`
+  if (!to) return `${day(from)} onwards`
+  const sameYear = from.slice(0, 4) === to.slice(0, 4)
+  return `${sameYear ? day(from).replace(/ \d{4}$/, "") : day(from)} – ${day(to)}`
+}
+
+/**
+ * Everything the metrics page reads out of one learning-stats payload.
+ *
+ * Pure, so a report for a past year can be built from that year's payload
+ * instead of whatever is on screen -- the component and the export then cannot
+ * drift apart.
+ */
+function deriveMetrics(stats) {
+  const members = Array.isArray(stats?.members) ? stats.members : []
+  const rows = Array.isArray(stats?.monthlyTrend) ? stats.monthlyTrend : []
+  const daily = String(rows[0]?.month ?? "").length === 10
+  const spansYears = rows[0]?.month?.slice(0, 4) !== rows.at(-1)?.month?.slice(0, 4)
+  const counts = stats?.readinessDistribution ?? {}
+
+  return {
+    summary: stats?.summary ?? {},
+    hardestTopics: stats?.hardestTopics ?? [],
+    hardestAssessments: stats?.hardestAssessments ?? [],
+    deptLearners: members,
+    programmes: (stats?.certifications ?? []).filter((row) => row.enrolled > 0),
+    monthlyTrend: rows.map((row) => {
+      const [year, month, day = 1] = String(row.month).split("-").map(Number)
+      return {
+        ...row,
+        label: new Date(year, month - 1, day).toLocaleDateString(
+          undefined,
+          daily ? { month: "short", day: "numeric" } : { month: "short", ...(spansYears ? { year: "2-digit" } : {}) }
+        ),
+      }
+    }),
+    readinessDistribution: READINESS_TIERS.map((tier) => ({
+      tier: tier.label,
+      learners: Number(counts[tier.band] ?? 0),
+    })),
+    spread: PROGRESS_TIERS.map((tier) => ({
+      tier: tier.label,
+      learners: members.filter((member) => {
+        const progress = Math.round(Number(member.averageProgress ?? 0))
+        return progress >= tier.min && progress <= tier.max
+      }).length,
+    })),
+  }
+}
+
+/**
+ * The report's sections for one payload. `comparison` is only passed for the
+ * period on screen: a past year has nothing to be compared against here, so
+ * that section is left out rather than filled with blanks.
+ */
+function metricsSections(stats, { periodLabel, needingSupport = null, comparison = null } = {}) {
+  const {
+    summary, hardestTopics, hardestAssessments, deptLearners,
+    programmes, monthlyTrend, readinessDistribution, spread,
+  } = deriveMetrics(stats)
+
+  const range = comparison?.comparisonRange
+  const deltaRow = (label, key) => {
+    const d = comparison?.deltas?.[key]
+    if (!d?.hasData) return [label, d?.current ?? summary[key] ?? null, null, null]
+    return [label, d.current, d.previous, d.delta]
+  }
+
+  return [
+    {
+      title: `Metrics summary (${periodLabel})`,
+      columns: ["Metric", "Value"],
+      rows: [
+        ["Department learners", deptLearners.length],
+        ["Learners with activity in this period", summary.activeMembers],
+        ["Average completion across department learners (%)", summary.averageProgress],
+        ["Submitted-attempt pass rate (%)", summary.passRate],
+        ["Submitted-attempt average score (%)", summary.averageScore],
+        ["Submitted assessment attempts", summary.gradedAttempts],
+        ["Lessons completed", summary.lessonsCompleted],
+        ...(needingSupport == null
+          ? []
+          : [["Learners needing a check-in now (at risk, gone quiet, not started)", needingSupport]]),
+      ],
+    },
+    ...(comparison
+      ? [
+          {
+            title: `Period comparison (${range?.current?.fromStr ?? "?"} to ${range?.current?.toStr ?? "?"} vs ${
+              range?.previous?.fromStr ?? "?"
+            } to ${range?.previous?.toStr ?? "?"})`,
+            columns: ["Metric", "This period", "Previous period", "Change"],
+            rows: [
+              deltaRow("Average completion (%)", "averageProgress"),
+              deltaRow("Submitted-attempt pass rate (%)", "passRate"),
+              deltaRow("Submitted-attempt average score (%)", "averageScore"),
+              deltaRow("Submitted assessment attempts", "gradedAttempts"),
+              deltaRow("Lessons completed", "lessonsCompleted"),
+              deltaRow("Learners with activity", "activeMembers"),
+            ],
+          },
+        ]
+      : []),
+    {
+      title: "Certifications",
+      columns: [
+        "Certification", "Enrolled", "Badge earned", "In progress", "Not started", "Seats used", "Seats total",
+        "Completion (%)", "Average score (%)", "Graded attempts", "Graded pass rate (%)",
+      ],
+      rows: programmes.map((row) => [
+        row.title, row.enrolled, row.passed, row.inProgress, row.notStarted, row.seatsUsed, row.seatsTotal,
+        row.averageProgress == null ? null : Math.round(Number(row.averageProgress)),
+        row.averageScore, row.gradedAttempts, row.attemptPassRate,
+      ]),
+    },
+    {
+      title: `Learners (${periodLabel})`,
+      columns: [
+        "Learner", "Username", "Completion (%)", "Lessons finished", "Graded attempts", "Passed attempts",
+        "Pass rate (%)", "Average score (%)", "Certifications assigned", "Certifications earned", "Last active",
+      ],
+      rows: deptLearners.map((m) => [
+        m.name, m.username, m.averageProgress == null ? null : Math.round(Number(m.averageProgress)),
+        m.lessonsCompleted, m.gradedAttempts, m.passedAttempts, m.passRate, m.averageScore,
+        m.assignedCertifications, m.completedCertifications, m.lastActivityAt ? String(m.lastActivityAt).slice(0, 10) : "Never",
+      ]),
+    },
+    { title: "Completion spread", columns: ["Band", "Learners"], rows: spread.map((b) => [b.tier, b.learners]) },
+    {
+      title: "Exam readiness",
+      columns: ["Band", "Learners"],
+      rows: readinessDistribution.map((row) => [row.tier, row.learners]),
+    },
+    {
+      title: "Weakest topics",
+      columns: ["Certification", "Topic", "Accuracy (%)", "Answers marked", "Learners"],
+      rows: hardestTopics.flatMap((cert) =>
+        cert.topics.map((topic) => [cert.certificationTitle, topic.lessonTitle, topic.accuracy, topic.answered, topic.learners])
+      ),
+    },
+    {
+      title: "Assessments needing review",
+      columns: [
+        "Certification", "Assessment", "Type", "Submitted attempts", "Passed attempts", "Pass rate (%)", "Learners with attempts",
+        "Average score (%)", "Pass mark (%)",
+      ],
+      rows: hardestAssessments.flatMap((cert) =>
+        cert.assessments.map((exam) => [
+          cert.certificationTitle, exam.title, exam.examType, exam.attempts, exam.passedAttempts, exam.passRate,
+          exam.learners, exam.averageScore, exam.passingScore,
+        ])
+      ),
+    },
+    {
+      title: `Activity over time (${monthlyTrend[0]?.month?.length === 10 ? "by day" : "by month"})`,
+      columns: ["Period", "Graded attempts", "Average score (%)", "Pass rate (%)", "Lessons finished", "Active learners"],
+      rows: monthlyTrend.map((row) => [
+        row.month, row.gradedAttempts, row.averageScore, row.passRate, row.lessonsCompleted, row.activeLearners,
+      ]),
+    },
+  ]
+}
+
 export default function DepartmentHeadMetrics({ embedded = false, exportRef = null }) {
   const { departmentsQuery, departments, departmentId, selectDepartment } = useMyDepartments()
   const [activeFeature, setActiveFeature] = useState(() => {
@@ -213,6 +388,8 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
   const from = isoDate(range?.from)
   const to = isoDate(range?.to)
 
+  const queryClient = useQueryClient()
+
   const statsQuery = useQuery({
     queryKey: ["department-head-learning-stats", departmentId, from, to],
     queryFn: () => getInstitutionLearningStats({ from, to, departmentId }),
@@ -231,153 +408,46 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
     departmentId,
   })
 
-  const summary = statsQuery.data?.summary ?? {}
-  const hardestTopics = statsQuery.data?.hardestTopics ?? []
-  const hardestAssessments = statsQuery.data?.hardestAssessments ?? []
-  const deptLearners = useMemo(
-    () => (Array.isArray(statsQuery.data?.members) ? statsQuery.data.members : []),
-    [statsQuery.data]
-  )
-  const programmes = useMemo(
-    () => (statsQuery.data?.certifications ?? []).filter((row) => row.enrolled > 0),
-    [statsQuery.data]
-  )
+  const derived = useMemo(() => deriveMetrics(statsQuery.data), [statsQuery.data])
+  const { summary, hardestTopics, hardestAssessments, deptLearners, programmes } = derived
   const totals = overviewQuery.data?.totals
   const needingSupport = totals ? totals.atRisk + totals.dormant + totals.notStarted : 0
 
   /* Points are days (yyyy-MM-dd) for a week or a month, months (yyyy-MM)
      for a year or longer; the backend picks from the window's length. */
-  const monthlyTrend = useMemo(() => {
-    const rows = Array.isArray(statsQuery.data?.monthlyTrend) ? statsQuery.data.monthlyTrend : []
-    const daily = String(rows[0]?.month ?? "").length === 10
-    const spansYears = rows[0]?.month?.slice(0, 4) !== rows.at(-1)?.month?.slice(0, 4)
-    return rows.map((row) => {
-      const [year, month, day = 1] = String(row.month).split("-").map(Number)
-      return {
-        ...row,
-        label: new Date(year, month - 1, day).toLocaleDateString(
-          undefined,
-          daily ? { month: "short", day: "numeric" } : { month: "short", ...(spansYears ? { year: "2-digit" } : {}) }
-        ),
-      }
-    })
-  }, [statsQuery.data])
+  const { monthlyTrend, readinessDistribution, spread } = derived
 
-  const readinessDistribution = useMemo(() => {
-    const counts = statsQuery.data?.readinessDistribution ?? {}
-    return READINESS_TIERS.map((tier) => ({ tier: tier.label, learners: Number(counts[tier.band] ?? 0) }))
-  }, [statsQuery.data])
-
-  const spread = useMemo(
-    () =>
-      PROGRESS_TIERS.map((tier) => ({
-        tier: tier.label,
-        learners: deptLearners.filter((member) => {
-          const progress = Math.round(Number(member.averageProgress ?? 0))
-          return progress >= tier.min && progress <= tier.max
-        }).length,
-      })),
-    [deptLearners]
-  )
-
-  const periodLabel = from || to ? `${from ?? "start"} to ${to ?? "today"}` : "All time"
+  const periodLabel = periodLabelFor(from, to)
 
   /* The metrics as CSV blocks for the period on screen. The dashboard's own
      export calls this too, so one file holds the whole page. */
-  const buildCsv = () => {
-    const range = periodComp?.comparisonRange
-    const deltaRow = (label, key) => {
-      const d = periodComp?.deltas?.[key]
-      if (!d?.hasData) return [label, d?.current ?? summary[key] ?? null, null, null]
-      return [label, d.current, d.previous, d.delta]
-    }
+  const buildCsv = () => metricsSections(statsQuery.data, { periodLabel, needingSupport, comparison: periodComp })
+
+  // The years a report can be pulled for, and the fetch that gets one.
+  const reportPeriods = useMemo(() => {
+    const thisYear = new Date().getFullYear()
     return [
-      {
-        title: `Metrics summary (${periodLabel})`,
-        columns: ["Metric", "Value"],
-        rows: [
-          ["Department learners", deptLearners.length],
-          ["Learners with activity in this period", summary.activeMembers],
-          ["Average completion across department learners (%)", summary.averageProgress],
-          ["Submitted-attempt pass rate (%)", summary.passRate],
-          ["Submitted-attempt average score (%)", summary.averageScore],
-          ["Submitted assessment attempts", summary.gradedAttempts],
-          ["Lessons completed", summary.lessonsCompleted],
-          ["Learners needing a check-in now (at risk, gone quiet, not started)", needingSupport],
-        ],
-      },
-      {
-        title: `Period comparison (${range?.current?.fromStr ?? "?"} to ${range?.current?.toStr ?? "?"} vs ${
-          range?.previous?.fromStr ?? "?"
-        } to ${range?.previous?.toStr ?? "?"})`,
-        columns: ["Metric", "This period", "Previous period", "Change"],
-        rows: [
-          deltaRow("Average completion (%)", "averageProgress"),
-          deltaRow("Submitted-attempt pass rate (%)", "passRate"),
-          deltaRow("Submitted-attempt average score (%)", "averageScore"),
-          deltaRow("Submitted assessment attempts", "gradedAttempts"),
-          deltaRow("Lessons completed", "lessonsCompleted"),
-          deltaRow("Learners with activity", "activeMembers"),
-        ],
-      },
-      {
-        title: "Certifications",
-        columns: [
-          "Certification", "Enrolled", "Badge earned", "In progress", "Not started", "Seats used", "Seats total",
-          "Completion (%)", "Average score (%)", "Graded attempts", "Graded pass rate (%)",
-        ],
-        rows: programmes.map((row) => [
-          row.title, row.enrolled, row.passed, row.inProgress, row.notStarted, row.seatsUsed, row.seatsTotal,
-          row.averageProgress == null ? null : Math.round(Number(row.averageProgress)),
-          row.averageScore, row.gradedAttempts, row.attemptPassRate,
-        ]),
-      },
-      {
-        title: `Learners (${periodLabel})`,
-        columns: [
-          "Learner", "Username", "Completion (%)", "Lessons finished", "Graded attempts", "Passed attempts",
-          "Pass rate (%)", "Average score (%)", "Certifications assigned", "Certifications earned", "Last active",
-        ],
-        rows: deptLearners.map((m) => [
-          m.name, m.username, m.averageProgress == null ? null : Math.round(Number(m.averageProgress)),
-          m.lessonsCompleted, m.gradedAttempts, m.passedAttempts, m.passRate, m.averageScore,
-          m.assignedCertifications, m.completedCertifications, m.lastActivityAt ? String(m.lastActivityAt).slice(0, 10) : "Never",
-        ]),
-      },
-      { title: "Completion spread", columns: ["Band", "Learners"], rows: spread.map((b) => [b.tier, b.learners]) },
-      {
-        title: "Exam readiness",
-        columns: ["Band", "Learners"],
-        rows: readinessDistribution.map((row) => [row.tier, row.learners]),
-      },
-      {
-        title: "Weakest topics",
-        columns: ["Certification", "Topic", "Accuracy (%)", "Answers marked", "Learners"],
-        rows: hardestTopics.flatMap((cert) =>
-          cert.topics.map((topic) => [cert.certificationTitle, topic.lessonTitle, topic.accuracy, topic.answered, topic.learners])
-        ),
-      },
-      {
-        title: "Assessments needing review",
-        columns: [
-          "Certification", "Assessment", "Type", "Submitted attempts", "Passed attempts", "Pass rate (%)", "Learners with attempts",
-          "Average score (%)", "Pass mark (%)",
-        ],
-        rows: hardestAssessments.flatMap((cert) =>
-          cert.assessments.map((exam) => [
-            cert.certificationTitle, exam.title, exam.examType, exam.attempts, exam.passedAttempts, exam.passRate,
-            exam.learners, exam.averageScore, exam.passingScore,
-          ])
-        ),
-      },
-      {
-        title: `Activity over time (${monthlyTrend[0]?.month?.length === 10 ? "by day" : "by month"})`,
-        columns: ["Period", "Graded attempts", "Average score (%)", "Pass rate (%)", "Lessons finished", "Active learners"],
-        rows: monthlyTrend.map((row) => [
-          row.month, row.gradedAttempts, row.averageScore, row.passRate, row.lessonsCompleted, row.activeLearners,
-        ]),
-      },
+      { value: "current", label: "Current view", from, to },
+      ...Array.from({ length: REPORT_YEARS }, (_, i) => thisYear - i).map((year) => ({
+        value: String(year),
+        label: String(year),
+        from: `${year}-01-01`,
+        to: `${year}-12-31`,
+      })),
+      { value: "all", label: "All time", from: undefined, to: undefined },
     ]
+  }, [from, to])
+
+  const reportSections = async (period) => {
+    if (!period || period.value === "current") return buildCsv()
+    const stats = await queryClient.fetchQuery({
+      queryKey: ["department-head-learning-stats", departmentId, period.from ?? null, period.to ?? null],
+      queryFn: () => getInstitutionLearningStats({ from: period.from, to: period.to, departmentId }),
+      staleTime: 60_000,
+    })
+    // A past year is not compared against anything, and "needing a check-in" is
+    // a reading of today, so neither belongs in a report about that year.
+    return metricsSections(stats, { periodLabel: periodLabelFor(period.from, period.to) })
   }
 
   // Let the dashboard's export include these blocks and the period they cover.
@@ -977,7 +1047,8 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
               ["Period", periodLabel],
             ]}
             className="min-h-[44px] sm:h-9 sm:min-h-0"
-            sections={() => buildCsv()}
+            periods={reportPeriods}
+            sections={reportSections}
             disabled={statsQuery.isLoading || statsQuery.isError}
           />
         )}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CreditCard, Download, GraduationCapIcon, UserCheck } from "@/components/icons"
 
 import {
@@ -119,6 +119,7 @@ function MiniBars({ rows }) {
 }
 
 export default function AdminDashboard() {
+  const queryClient = useQueryClient()
   const metricsQuery = useQuery({
     queryKey: ["admin-platform-metrics"],
     queryFn: getPlatformMetrics,
@@ -241,21 +242,45 @@ export default function AdminDashboard() {
     [partnershipsQuery.data]
   )
 
-  const buildSections = () => {
-    const range = PERIODS.find((option) => option.key === (presence?.period ?? period))
+  /* Only the activity section is scoped to a window: the platform totals below
+     it are all-time counts, and the backend has no date-ranged version of them.
+     So the choice is named after the window it actually moves. */
+  const reportPeriods = PERIODS.map((option) => ({
+    value: option.key,
+    label: `Activity: ${option.hint.toLowerCase()}`,
+    presencePeriod: option.key,
+  }))
+
+  const reportSections = async (chosen) => {
+    if (!chosen || chosen.presencePeriod === (presence?.period ?? period)) return buildSections()
+    const shown = await queryClient.fetchQuery({
+      queryKey: ["admin-presence", chosen.presencePeriod],
+      queryFn: () => getUserPresence(chosen.presencePeriod),
+      staleTime: 60_000,
+    })
+    return buildSections(shown)
+  }
+
+  const buildSections = (shown = presence) => {
+    const range = PERIODS.find((option) => option.key === (shown?.period ?? period))
+    const activityRows = asArray(shown?.history).map((point) => [
+      point.bucket,
+      Number(point.activeUsers ?? 0),
+      Number(point.totalUsers ?? 0),
+    ])
     return [
       {
         title: "Current platform presence (administrators excluded)",
         columns: ["Metric", "Value"],
         rows: [
-          [`Online now (used REBYU in the last ${presence?.onlineWindowMinutes ?? 5} minutes)`, presence?.onlineUsers],
-          ["Total non-admin users", presence?.totalUsers],
+          [`Online now (used REBYU in the last ${shown?.onlineWindowMinutes ?? 5} minutes)`, shown?.onlineUsers],
+          ["Total non-admin users", shown?.totalUsers],
         ],
       },
       {
         title: `User activity (${range?.label ?? "Week"}: ${range?.hint?.toLowerCase() ?? ""})`,
         columns: [range?.key === "year" ? "Month" : "Day", "Active users", "Total users"],
-        rows: activity.map((row) => [row.bucket, row.active, row.total]),
+        rows: activityRows,
       },
       {
         title: "Platform summary",
@@ -809,8 +834,13 @@ export default function AdminDashboard() {
           report="Platform dashboard"
           organization="Platform Administration"
           subtitle="Learners, institutions, content and activity across the whole platform"
-          details={[["Scope", "Whole platform; administrators are not counted"]]}
-          sections={buildSections}
+          details={(chosen) => [
+            ["Scope", "Whole platform; administrators are not counted"],
+            ["Activity window", PERIODS.find((o) => o.key === (chosen?.presencePeriod ?? presence?.period ?? period))?.hint ?? "Each day, last 7 days"],
+            ["Platform totals", "All time; not limited to the activity window"],
+          ]}
+          periods={reportPeriods}
+          sections={reportSections}
           disabled={metricsQuery.isLoading || metricsQuery.isError || presenceQuery.isLoading}
           size="default"
         />
