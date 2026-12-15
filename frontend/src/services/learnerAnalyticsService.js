@@ -6,8 +6,15 @@ export {
   writeLearnerPortalSnapshot,
 } from "./learnerService.js"
 
-export async function getProgressAnalytics(certificationId) {
-  return base(`learners/me/certifications/${certificationId}/progress-analytics`)
+/* `to` is inclusive. The window scopes attempts and the figures drawn from
+   them; mastery, readiness and lesson completion are running estimates with no
+   stored history, so they come back current and `window` says so. */
+export async function getProgressAnalytics(certificationId, { from, to } = {}) {
+  const params = new URLSearchParams()
+  if (from) params.set("from", from)
+  if (to) params.set("to", to)
+  const query = params.toString()
+  return base(`learners/me/certifications/${certificationId}/progress-analytics${query ? `?${query}` : ""}`)
 }
 
 export const PROGRESS_ANALYTICS_PARAM = "certification"

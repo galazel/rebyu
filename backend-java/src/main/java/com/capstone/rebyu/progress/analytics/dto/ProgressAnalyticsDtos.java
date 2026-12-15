@@ -60,7 +60,27 @@ public final class ProgressAnalyticsDtos {
             List<TopicRow> strongestTopics,
             List<RecommendationRow> recommendedTopics,
 
-            List<TopicRow> lessonPriorities
+            List<TopicRow> lessonPriorities,
+
+            /** The window asked for, and which figures it moved. */
+            AnalyticsWindow window
+    ) {
+    }
+
+    /**
+     * What a date range did and did not change.
+     *
+     * A window scopes what the learner did; it cannot scope what the learner
+     * knows, because mastery and readiness are running estimates with no stored
+     * history here. `scoped` and `current` name both sets so a reader is never
+     * left guessing which a figure belongs to.
+     */
+    public record AnalyticsWindow(
+            java.time.LocalDate from,
+            java.time.LocalDate to,
+            boolean bounded,
+            List<String> scoped,
+            List<String> current
     ) {
     }
 

@@ -227,7 +227,49 @@ public class ProgressAnalyticsService {
     }
 
     @Transactional(readOnly = true)
+    /** Attempts submitted inside the window; `to` is inclusive, an absent bound is open. */
+    private static List<AssessmentAttempt> withinWindow(
+            List<AssessmentAttempt> attempts, java.time.LocalDate from, java.time.LocalDate to) {
+        if (from == null && to == null) {
+            return attempts;
+        }
+        java.time.LocalDateTime start = from == null ? null : from.atStartOfDay();
+        java.time.LocalDateTime end = to == null ? null : to.plusDays(1).atStartOfDay();
+        return attempts.stream()
+                .filter(a -> {
+                    java.time.LocalDateTime at = a.getSubmittedAt();
+                    if (at == null) return false;
+                    return (start == null || !at.isBefore(start)) && (end == null || at.isBefore(end));
+                })
+                .toList();
+    }
+
+    private static final List<String> SCOPED_BY_WINDOW = List.of(
+            "assessment attempts", "challenge attempts", "average scores", "score trend",
+            "accuracy by difficulty and type", "recent attempts");
+
+    private static final List<String> ALWAYS_CURRENT = List.of(
+            "mastery", "confidence", "readiness", "topic priority",
+            "lessons completed", "overall completion", "assessments passed");
+
     public ProgressAnalyticsResponse getProgressAnalytics(Long learnerId, Long certificationId) {
+        return getProgressAnalytics(learnerId, certificationId, null, null);
+    }
+
+    /**
+     * Progress analytics, optionally for a window.
+     *
+     * A window scopes what the learner DID -- attempts sat, scores, accuracy --
+     * and never what the learner KNOWS. Mastery, confidence, readiness and
+     * priority are running estimates: the model keeps one current value per
+     * lesson and overwrites it on every answer, so there is no "mastery during
+     * 2024" to return. Lesson completion is likewise cumulative progress, not
+     * an event. Those stay as they are whatever window is asked for, and the
+     * response says which figures the window moved.
+     */
+    public ProgressAnalyticsResponse getProgressAnalytics(
+            Long learnerId, Long certificationId,
+            java.time.LocalDate windowFrom, java.time.LocalDate windowTo) {
         com.capstone.rebyu.common.PhaseTimer timer = com.capstone.rebyu.common.PhaseTimer.start(
                 "progressAnalytics learner=" + learnerId + " cert=" + certificationId, log);
         Certification certification = certificationRepository.findById(certificationId)
@@ -252,9 +294,10 @@ public class ProgressAnalyticsService {
         CompletableFuture<LearnerMasteryService.MasteryHistoryResult> historyFuture =
                 bktAsync(() -> learnerMasteryService.getMasteryHistoryForAnalytics(learnerId, certificationId));
 
-        List<AssessmentAttempt> attempts = assessmentAttemptRepository
+        List<AssessmentAttempt> allAttempts = assessmentAttemptRepository
                 .findWithExamByLearnerAndCertification(
                         learnerId, certificationId, AssessmentAttempt.Status.SUBMITTED);
+        List<AssessmentAttempt> attempts = withinWindow(allAttempts, windowFrom, windowTo);
         com.capstone.rebyu.common.PhaseTimer.mark(timer, "attempts");
 
         // Readiness is the one mastery-service call that needs our data first, so
@@ -273,7 +316,7 @@ public class ProgressAnalyticsService {
                 : (completedLessonCount * 100.0 / totalLessonCount);
 
         Map<String, Object> readinessRequest = buildReadinessRequest(
-                learnerId, certLessons, attempts, totalLessonCount, completedLessonCount);
+                learnerId, certLessons, allAttempts, totalLessonCount, completedLessonCount);
         CompletableFuture<Map<String, Object>> readinessFuture = readinessRequest == null
                 ? CompletableFuture.completedFuture(null)
                 : bktAsync(() -> learnerMasteryService.getReadiness(readinessRequest));
@@ -447,7 +490,7 @@ public class ProgressAnalyticsService {
                     certificationId, allCertExams.size(), exclusions);
         }
 
-        Set<Long> passedExamIds = attempts.stream()
+        Set<Long> passedExamIds = allAttempts.stream()
                 .filter(attempt -> Boolean.TRUE.equals(attempt.getPassed()))
                 .map(attempt -> attempt.getExam() == null ? null : attempt.getExam().getExamId())
                 .filter(Objects::nonNull)
@@ -544,7 +587,10 @@ public class ProgressAnalyticsService {
                 recommendations,
                 lessonPriorities.stream()
                         .map(l -> toTopicRow(l, lessonById))
-                        .toList()
+                        .toList(),
+                new com.capstone.rebyu.progress.analytics.dto.ProgressAnalyticsDtos.AnalyticsWindow(
+                        windowFrom, windowTo, windowFrom != null || windowTo != null,
+                        SCOPED_BY_WINDOW, ALWAYS_CURRENT)
         );
     }
 

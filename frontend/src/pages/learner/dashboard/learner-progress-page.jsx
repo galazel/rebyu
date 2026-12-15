@@ -595,6 +595,24 @@ export default function LearnerProgressPage() {
     return { name, email, learnerId, userId, institution, department, section }
   }, [data, authUser, analytics])
 
+  /* The years a report can cover. Only what the learner did moves with the
+     year; mastery, readiness and lesson completion are running estimates with
+     no stored history, so the report keeps saying they describe now. */
+  const reportPeriods = useMemo(() => {
+    const thisYear = new Date().getFullYear()
+    return [
+      { value: "current", label: "Current view", reportLabel: "All time" },
+      ...Array.from({ length: 5 }, (_, i) => thisYear - i).map((year) => ({
+        value: String(year),
+        label: String(year),
+        reportLabel: `1 January – 31 December ${year} (attempts and scores only)`,
+        from: `${year}-01-01`,
+        to: `${year}-12-31`,
+      })),
+      { value: "all", label: "All time", reportLabel: "All time" },
+    ]
+  }, [])
+
   const exportDetails = useMemo(() => {
     return [
       student.name ? ["Learner", student.name] : null,
@@ -1297,11 +1315,24 @@ export default function LearnerProgressPage() {
             organization={student.name || "Learner progress"}
             organizationNote={[student.institution, student.department].filter(Boolean).join(" · ")}
             subtitle="Mastery, assessment results and study activity for this certification"
-            details={exportDetails}
+            details={(period) => [
+              ...exportDetails,
+              ["Period covered", period?.reportLabel ?? "All time"],
+            ]}
             disabled={!analytics}
-            sections={async () => {
-              const behavior = await queryClient.fetchQuery({ ...behaviorQueryOptions, staleTime: 0 })
-              return learnerReportBlocks(analytics, {
+            periods={reportPeriods}
+            sections={async (period) => {
+              const [source, behavior] = await Promise.all([
+                period && period.value !== "current"
+                  ? queryClient.fetchQuery({
+                      queryKey: [...progressAnalyticsQueryKey(selectedCertificationId), period.from ?? null, period.to ?? null],
+                      queryFn: () => getProgressAnalytics(selectedCertificationId, { from: period.from, to: period.to }),
+                      staleTime: 60_000,
+                    })
+                  : Promise.resolve(analytics),
+                queryClient.fetchQuery({ ...behaviorQueryOptions, staleTime: 0 }),
+              ])
+              return learnerReportBlocks(source, {
                 student,
                 certification: selectedCertification,
                 behavior,
