@@ -902,7 +902,7 @@ export default function InstitutionDrilldownStatsCard({
           level1Data.length, "department", "departments"
         )}${emptyDepts ? `; ${plural(emptyDepts, "department has", "departments have")} no learners yet` : ""}. ${
           level1SummaryStats.totalCompleted
-        } earned the review badge and ${level1SummaryStats.totalInProgress} are in progress. Average graded score in this period: ${
+        } earned the review badge and ${level1SummaryStats.totalInProgress} are in progress. Those are today's figures: a learner is enrolled or not, whatever period is shown. Average graded score in the selected period: ${
           level1SummaryStats.avgScore
         }.`,
       }
@@ -1035,7 +1035,7 @@ export default function InstitutionDrilldownStatsCard({
                   `${selectedCertification?.title || "Certification"} — Individual Learners`}
               </p>
               <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">
-                {currentLevel === 1 && "Interactive departmental drill-down & slot distribution"}
+                {currentLevel === 1 && "Seats and enrolment are where they stand today; graded scores follow the selected period"}
                 {currentLevel === 2 && "Click any certification to inspect slots & uptake"}
                 {currentLevel === 3 && "Seat allocation anatomy, cohort progress distribution & telemetry"}
                 {currentLevel === 4 && "Detailed progress and milestone tracking for cohort enrollees"}

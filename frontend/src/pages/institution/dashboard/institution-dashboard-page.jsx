@@ -458,7 +458,7 @@ export default function InstitutionDashboardPage() {
                   </div>
                   <div className="mt-1.5 truncate text-[11px] font-semibold text-emerald-100 drop-shadow-xs">
                     {seatsTotal > 0
-                      ? `${Math.round((seatsUsed / seatsTotal) * 100)}% capacity utilized`
+                      ? `${Math.round((seatsUsed / seatsTotal) * 100)}% capacity utilized · as of today`
                       : "No slots allocated"}
                   </div>
                 </div>
@@ -494,7 +494,7 @@ export default function InstitutionDashboardPage() {
                 icon={TargetIcon}
                 kicker="Academic Performance"
                 title="Institutional Average Progress"
-                hint="Average completion across active certification enrollments."
+                hint="Completion and enrolment counts are where they stand today; attempts and lessons follow the selected period."
               />
 
               <div className="my-auto grid grid-cols-1 items-center gap-4 sm:grid-cols-12 py-1">
