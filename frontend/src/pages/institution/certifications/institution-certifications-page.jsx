@@ -208,7 +208,10 @@ export default function InstitutionCertificationsPage() {
             {data.institutionCerts.length ? (
               <ExportButton
                 filename="rebyu-institution-certifications"
-                report="Certifications, learners and archives"
+                report="Certification Enrollment Report"
+                organization={institution?.institutionName}
+                organizationNote={institution?.isVerified ? "Verified institution" : "Verification pending"}
+                subtitle="Enrolled learners, seat allocation and archived terms, per certification"
                 details={[["Institution", institution?.institutionName], ["Certifications", data.institutionCerts.length]]}
                 label="Export everything"
                 sections={() =>

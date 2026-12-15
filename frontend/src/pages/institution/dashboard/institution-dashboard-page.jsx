@@ -2,7 +2,7 @@ import { Table } from "@/components/ui/table"
 import { useCallback, useMemo, useState } from "react"
 import { ExportButton } from "@/components/commons/export-button.jsx"
 import { Link, useOutletContext } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   BarChart3Icon,
   BookOpenCheckIcon,
@@ -201,10 +201,126 @@ function Figure({ icon: Icon, label, value, hint, alert = false }) {
   )
 }
 
+/** One learner invitation per email, with how many certifications it covers. */
+function groupInvitations(recent = []) {
+  const byEmail = new Map()
+  for (const invitation of recent) {
+    const email = invitation.email?.trim().toLowerCase()
+    const key = email || `invitation:${invitation.invitationId}`
+    const existing = byEmail.get(key)
+    if (existing) existing.certificationCount += 1
+    else byEmail.set(key, { ...invitation, certificationCount: 1 })
+  }
+  return [...byEmail.values()]
+}
+
+/**
+ * The report's sections for one dashboard payload. Taking the payload rather
+ * than reading component state is what lets a reader export a year other than
+ * the one on screen: the same builder runs over whatever year was fetched.
+ */
+async function dashboardReportSections(source) {
+  const dashboard = (await source) ?? EMPTY_DASHBOARD
+  const summary = dashboard.summary ?? {}
+  const certifications = dashboard.certifications ?? []
+  const enrollments = dashboard.enrollments ?? []
+  const invitations = dashboard.invitations ?? { pending: 0, recent: [] }
+  const departmentRows = [...(dashboard.departments ?? [])].sort(
+    (a, b) => (b.averageProgress ?? 0) - (a.averageProgress ?? 0)
+  )
+  const recentInvitations = groupInvitations(invitations.recent ?? [])
+  const pendingInvitations = Number(invitations.pending ?? 0)
+
+  return [
+    {
+      title: "Institution summary",
+      columns: ["Measure", "Value", "Definition"],
+      rows: [
+        ["People with access", summary.learners, "Distinct learners with an active or completed certification enrollment"],
+        ["Active learners in this period", summary.activeLearners, "Distinct learners who completed a lesson or graded assessment in the selected period"],
+        ["Active certification enrollments", summary.enrollments, "A learner appears once for every active or completed certification enrollment"],
+        ["Average completion (%)", summary.averageProgress, "Average progress across certification enrollments"],
+        ["Completed enrollments", summary.completed, "Certification enrollments marked complete"],
+        ["In-progress enrollments", summary.inProgress, "Active certification enrollments with progress"],
+        ["Not-started enrollments", summary.notStarted, "Active certification enrollments with no progress"],
+        ["Learners needing a check-in", summary.needingSupport, "Distinct learners at risk, inactive, or not started"],
+        ["Graded attempts", summary.gradedAttempts, "Submitted assessments in the selected period"],
+        ["Attempt pass rate (%)", summary.passRate, "Passed submitted assessments divided by all submitted assessments"],
+        ["Attempt average score (%)", summary.averageScore, "Average score across submitted assessments"],
+        ["Lessons completed", summary.lessonsCompleted, "Lessons completed in the selected period"],
+        ["Licensed seats used", summary.seatsUsed, "Seats taken on active certifications: enrolled learners plus seats held by pending invitations"],
+        ["Seats held by pending invitations", pendingInvitations, "Certification invitations sent but not yet accepted; each holds one seat until accepted or expired"],
+        ["Licensed seats available", summary.seatsTotal, "Active certification seats available to the institution"],
+      ],
+    },
+    {
+      title: "Certification capacity",
+      columns: ["Certification", "Status", "Seats used (incl. pending invitations)", "Seats available", "Access starts", "Access ends", "Department seats assigned"],
+      rows: certifications.map((cert) => [
+        cert.title, cert.status, cert.seatsUsed, cert.totalSlots, cert.accessStartDate, cert.accessExpiryDate, cert.departmentSlots,
+      ]),
+    },
+    {
+      title: "Department performance",
+      columns: ["Department", "Certification enrollments", "Average completion (%)", "Completed", "In progress", "Not started", "Lessons completed", "Graded attempts", "Attempt pass rate (%)", "Attempt average score (%)"],
+      rows: departmentRows.map((department) => [
+        department.name, department.enrolled, department.averageProgress, department.completed, department.inProgress,
+        department.notStarted, department.lessonsCompleted, department.gradedAttempts, department.passRate, department.averageScore,
+      ]),
+    },
+    {
+      title: "Learner certification enrollments",
+      columns: ["Learner", "Certification", "Department", "Enrollment status", "Completion (%)", "Lessons completed", "Graded attempts", "Attempt pass rate (%)", "Attempt average score (%)", "Last activity"],
+      rows: enrollments.map((enrollment) => [
+        enrollment.name, enrollment.certificationTitle, enrollment.departmentName ?? "Not in a department", enrollment.status,
+        enrollment.progress, enrollment.lessonsCompleted, enrollment.gradedAttempts, enrollment.passRate, enrollment.averageScore,
+        enrollment.lastActivityAt ?? "Never",
+      ]),
+    },
+    {
+      title: "Activity over time",
+      columns: ["Period", "Active learners", "Graded attempts", "Lessons completed"],
+      rows: (dashboard.trend ?? []).map((point) => [point.bucket, point.activeLearners, point.gradedAttempts, point.lessonsCompleted]),
+    },
+    {
+      title: "Recent learner invitations (grouped by learner)",
+      columns: ["Email", "Certification invitations", "Latest invitation status", "Latest invitation sent"],
+      rows: recentInvitations.map((invitation) => [
+        invitation.email, invitation.certificationCount, invitation.status, invitation.sentAt,
+      ]),
+    },
+  ]
+}
+
+/** How many past calendar years a report can be pulled for. */
+const REPORT_YEARS = 5
+
+/** "1 January 2026" from an ISO day. */
+function longDay(iso) {
+  const date = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+}
+
+/**
+ * The period a report covers, written out: "1 January – 31 December 2026", with
+ * the year said once when both ends share it.
+ */
+function periodLabel(from, to) {
+  if (!from && !to) return "All time"
+  if (!from) return `Up to ${longDay(to)}`
+  if (!to) return `${longDay(from)} onwards`
+  const sameYear = from.slice(0, 4) === to.slice(0, 4)
+  const start = sameYear ? longDay(from).replace(/ \d{4}$/, "") : longDay(from)
+  return `${start} – ${longDay(to)}`
+}
+
 export default function InstitutionDashboardPage() {
   const { institution, institutionLoading, institutionError, refetchInstitution } =
     useOutletContext()
   const layout = useDashboardLayout("institution", INSTITUTION_PRESET)
+  const queryClient = useQueryClient()
 
 
   const [range, setRange] = useState(() => {
@@ -218,6 +334,35 @@ export default function InstitutionDashboardPage() {
   const handleRangeChange = useCallback((next) => setRange(next), [])
   const from = isoDate(range?.from)
   const to = isoDate(range?.to)
+
+  // The periods a report can be pulled for: the view on screen, each of the last
+  // few years, and the whole record.
+  const reportPeriods = useMemo(() => {
+    const thisYear = new Date().getFullYear()
+    const years = Array.from({ length: REPORT_YEARS }, (_, i) => thisYear - i)
+    return [
+      { value: "current", label: "Current view", from, to },
+      ...years.map((year) => ({
+        value: String(year),
+        label: String(year),
+        from: `${year}-01-01`,
+        to: `${year}-12-31`,
+      })),
+      { value: "all", label: "All time", from: undefined, to: undefined },
+    ]
+  }, [from, to])
+
+  // A report for a period other than the one on screen fetches that period
+  // instead, and the result is cached so a second download is instant.
+  const fetchDashboardFor = useCallback(
+    (period) =>
+      queryClient.fetchQuery({
+        queryKey: ["institution-dashboard", institution?.institutionId, period.from ?? null, period.to ?? null],
+        queryFn: () => getInstitutionDashboard({ from: period.from, to: period.to }),
+        staleTime: 60_000,
+      }),
+    [queryClient, institution?.institutionId]
+  )
 
   const dashboardQuery = useQuery({
     queryKey: ["institution-dashboard", institution?.institutionId, from, to],
@@ -892,68 +1037,21 @@ export default function InstitutionDashboardPage() {
       <InstitutionVerifiedBadge verified={institution.isVerified} />
       <ExportButton
         filename="rebyu-institution-dashboard"
-        report="Institution dashboard"
-        details={[["Institution", institution.institutionName], ["Period", from || to ? `${from ?? "start"} to ${to ?? "today"}` : "All time"]]}
-        disabled={dashboardQuery.isLoading || dashboardQuery.isError}
-        sections={() => [
-          {
-            title: "Institution summary",
-            columns: ["Measure", "Value", "Definition"],
-            rows: [
-              ["People with access", summary.learners, "Distinct learners with an active or completed certification enrollment"],
-              ["Active learners in this period", summary.activeLearners, "Distinct learners who completed a lesson or graded assessment in the selected period"],
-              ["Active certification enrollments", summary.enrollments, "A learner appears once for every active or completed certification enrollment"],
-              ["Average completion (%)", summary.averageProgress, "Average progress across certification enrollments"],
-              ["Completed enrollments", summary.completed, "Certification enrollments marked complete"],
-              ["In-progress enrollments", summary.inProgress, "Active certification enrollments with progress"],
-              ["Not-started enrollments", summary.notStarted, "Active certification enrollments with no progress"],
-              ["Learners needing a check-in", summary.needingSupport, "Distinct learners at risk, inactive, or not started"],
-              ["Graded attempts", summary.gradedAttempts, "Submitted assessments in the selected period"],
-              ["Attempt pass rate (%)", summary.passRate, "Passed submitted assessments divided by all submitted assessments"],
-              ["Attempt average score (%)", summary.averageScore, "Average score across submitted assessments"],
-              ["Lessons completed", summary.lessonsCompleted, "Lessons completed in the selected period"],
-              ["Licensed seats used", summary.seatsUsed, "Seats taken on active certifications: enrolled learners plus seats held by pending invitations"],
-              ["Seats held by pending invitations", pendingCertificationInvitations, "Certification invitations sent but not yet accepted; each holds one seat until accepted or expired"],
-              ["Licensed seats available", summary.seatsTotal, "Active certification seats available to the institution"],
-            ],
-          },
-          {
-            title: "Certification capacity",
-            columns: ["Certification", "Status", "Seats used (incl. pending invitations)", "Seats available", "Access starts", "Access ends", "Department seats assigned"],
-            rows: certifications.map((cert) => [
-              cert.title, cert.status, cert.seatsUsed, cert.totalSlots, cert.accessStartDate, cert.accessExpiryDate, cert.departmentSlots,
-            ]),
-          },
-          {
-            title: "Department performance",
-            columns: ["Department", "Certification enrollments", "Average completion (%)", "Completed", "In progress", "Not started", "Lessons completed", "Graded attempts", "Attempt pass rate (%)", "Attempt average score (%)"],
-            rows: departmentRows.map((department) => [
-              department.name, department.enrolled, department.averageProgress, department.completed, department.inProgress,
-              department.notStarted, department.lessonsCompleted, department.gradedAttempts, department.passRate, department.averageScore,
-            ]),
-          },
-          {
-            title: "Learner certification enrollments",
-            columns: ["Learner", "Certification", "Department", "Enrollment status", "Completion (%)", "Lessons completed", "Graded attempts", "Attempt pass rate (%)", "Attempt average score (%)", "Last activity"],
-            rows: enrollments.map((enrollment) => [
-              enrollment.name, enrollment.certificationTitle, enrollment.departmentName ?? "Not in a department", enrollment.status,
-              enrollment.progress, enrollment.lessonsCompleted, enrollment.gradedAttempts, enrollment.passRate, enrollment.averageScore,
-              enrollment.lastActivityAt ?? "Never",
-            ]),
-          },
-          {
-            title: "Activity over time",
-            columns: ["Period", "Active learners", "Graded attempts", "Lessons completed"],
-            rows: (dashboard.trend ?? []).map((point) => [point.bucket, point.activeLearners, point.gradedAttempts, point.lessonsCompleted]),
-          },
-          {
-            title: "Recent learner invitations (grouped by learner)",
-            columns: ["Email", "Certification invitations", "Latest invitation status", "Latest invitation sent"],
-            rows: recentInvitations.map((invitation) => [
-              invitation.email, invitation.certificationCount, invitation.status, invitation.sentAt,
-            ]),
-          },
+        report="Institution Performance Report"
+        organization={institution.institutionName}
+        organizationNote={institution.isVerified ? "Verified institution" : "Verification pending"}
+        subtitle="Enrollment, progress and assessment results across all assigned certifications"
+        details={(period) => [
+          ["Institution", institution.institutionName],
+          ["Period covered", periodLabel(period ? period.from : from, period ? period.to : to)],
         ]}
+        disabled={dashboardQuery.isLoading || dashboardQuery.isError}
+        periods={reportPeriods}
+        sections={(period) =>
+          dashboardReportSections(
+            period && period.value !== "current" ? fetchDashboardFor(period) : dashboard
+          )
+        }
       />
     </>
   )
