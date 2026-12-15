@@ -92,7 +92,9 @@ public class InstitutionDashboardService {
             long gradedAttempts,
             Integer passRate,
             Integer averageScore,
-            LocalDateTime lastActivityAt) {}
+            LocalDateTime lastActivityAt,
+            /** When the certification badge was earned; null until it is. */
+            LocalDateTime completedAt) {}
 
     public record ProgressBucketDto(String label, int enrollments) {}
 
@@ -125,6 +127,7 @@ public class InstitutionDashboardService {
     private record Enrollment(
             long enrollmentId, long learnerId, long institutionCertId, long certificationId,
             String certificationTitle, String status, BigDecimal progress, boolean completed,
+            LocalDateTime completedAt,
             String name, Long departmentId, String departmentName) {}
 
     private record Tally(long attempts, long passed, double scoreSum, long scored, long lessons, LocalDateTime last) {
@@ -174,7 +177,8 @@ public class InstitutionDashboardService {
             enrollmentDtos.add(new EnrollmentDto(
                     e.learnerId, e.name, e.institutionCertId, e.certificationTitle,
                     e.departmentId, e.departmentName, e.completed ? "completed" : "active",
-                    e.progress, t.lessons, t.attempts, t.passRate(), t.averageScore(), t.last));
+                    e.progress, t.lessons, t.attempts, t.passRate(), t.averageScore(), t.last,
+                    e.completedAt()));
         }
         enrollmentDtos.sort(Comparator.comparing(EnrollmentDto::progress).thenComparing(EnrollmentDto::name,
                 Comparator.nullsLast(String::compareToIgnoreCase)));
@@ -340,7 +344,8 @@ public class InstitutionDashboardService {
                 (rs, i) -> {
                     BigDecimal progress = rs.getBigDecimal("progress_percentage");
                     String status = rs.getString("status");
-                    boolean completed = "completed".equals(status) || rs.getTimestamp("completed_at") != null
+                    java.sql.Timestamp earned = rs.getTimestamp("completed_at");
+                    boolean completed = "completed".equals(status) || earned != null
                             || (progress != null && progress.compareTo(BigDecimal.valueOf(100)) >= 0);
                     long departmentId = rs.getLong("department_id");
                     Long dept = rs.wasNull() ? null : departmentId;
@@ -353,6 +358,7 @@ public class InstitutionDashboardService {
                             status,
                             progress == null ? BigDecimal.ZERO : progress.setScale(1, RoundingMode.HALF_UP),
                             completed,
+                            earned == null ? null : earned.toLocalDateTime(),
                             displayName(rs.getString("first_name"), rs.getString("last_name"),
                                     rs.getString("username"), rs.getLong("learner_id")),
                             dept,
