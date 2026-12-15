@@ -451,8 +451,20 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
   }
 
   // Let the dashboard's export include these blocks and the period they cover.
+  /* The dashboard embeds this page and exports its blocks. It gets the year
+     picker too, so one report can cover a year rather than only the range the
+     metrics panel happens to be showing. */
   if (exportRef) {
-    exportRef.current = statsQuery.data ? { blocks: buildCsv, period: periodLabel } : null
+    exportRef.current = statsQuery.data
+      ? {
+          blocks: buildCsv,
+          period: periodLabel,
+          periods: reportPeriods,
+          sectionsFor: reportSections,
+          labelFor: (chosen) =>
+            !chosen || chosen.value === "current" ? periodLabel : periodLabelFor(chosen.from, chosen.to),
+        }
+      : null
   }
 
   const failed = statsQuery.isError

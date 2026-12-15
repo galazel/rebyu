@@ -170,7 +170,7 @@ function QuietState({ icon: Icon = CheckCircle2, title, children }) {
 
 /** The whole dashboard as CSV: the department, every learner, section, program and
     announcement, then the metrics for the period picked on the page. */
-async function dashboardCsv(overview, metrics) {
+async function dashboardCsv(overview, metrics, metricBlocks = null) {
   const { totals, summary } = overview
   const [programs, announcements] = await Promise.all([
     getDepartmentPrograms(overview.departmentId).catch(() => []),
@@ -248,7 +248,7 @@ async function dashboardCsv(overview, metrics) {
       columns: ANNOUNCEMENT_COLUMNS,
       rows: (Array.isArray(announcements) ? announcements : []).map(announcementRow),
     },
-    ...(metrics ? metrics.blocks() : []),
+    ...(metricBlocks ?? (metrics ? metrics.blocks() : [])),
   ]
 }
 
@@ -635,11 +635,19 @@ export default function DepartmentHeadOverviewPage() {
           filename="rebyu-department-dashboard"
           report="Department dashboard"
           subtitle="Learner progress, alerts and activity across the department"
-          details={() => [
+          details={(chosen) => [
             ["Department", overview.departmentName],
-            ["Metrics period", metricsExport.current?.period ?? "All time"],
+            ["Metrics period", metricsExport.current?.labelFor?.(chosen)
+              ?? metricsExport.current?.period ?? "All time"],
           ]}
-          sections={() => dashboardCsv(overview, metricsExport.current)}
+          periods={metricsExport.current?.periods ?? []}
+          sections={async (chosen) => {
+            const metrics = metricsExport.current
+            // The roster, sections and alerts describe the department now; only
+            // the metrics panel can answer for a past year, so only it moves.
+            const blocks = metrics?.sectionsFor ? await metrics.sectionsFor(chosen) : null
+            return dashboardCsv(overview, metrics, blocks)
+          }}
         />
         {departments.length > 1 ? (
           <Select value={String(departmentId)} onValueChange={(value) => selectDepartment(Number(value))}>
