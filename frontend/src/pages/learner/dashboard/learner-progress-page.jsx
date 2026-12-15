@@ -64,6 +64,7 @@ import {
   getProgressAnalytics,
   progressAnalyticsQueryKey,
 } from "@/services/learnerAnalyticsService.js"
+import { reportPeriodOptions } from "@/lib/report-periods.js"
 import { useStudyPlanGate } from "@/components/learner/use-study-plan-gate.jsx"
 import { useCertificationStudyPlan } from "@/components/learner/use-certification-study-plan.js"
 import { isDiagnosticCompleted } from "@/pages/learner/learning/learner-learning-page.jsx"
@@ -595,23 +596,16 @@ export default function LearnerProgressPage() {
     return { name, email, learnerId, userId, institution, department, section }
   }, [data, authUser, analytics])
 
-  /* The years a report can cover. Only what the learner did moves with the
-     year; mastery, readiness and lesson completion are running estimates with
-     no stored history, so the report keeps saying they describe now. */
-  const reportPeriods = useMemo(() => {
-    const thisYear = new Date().getFullYear()
-    return [
-      { value: "current", label: "Current view", reportLabel: "All time" },
-      ...Array.from({ length: 5 }, (_, i) => thisYear - i).map((year) => ({
-        value: String(year),
-        label: String(year),
-        reportLabel: `1 January – 31 December ${year} (attempts and scores only)`,
-        from: `${year}-01-01`,
-        to: `${year}-12-31`,
-      })),
-      { value: "all", label: "All time", reportLabel: "All time" },
-    ]
-  }, [])
+  /* Only what the learner did moves with the year; mastery, readiness and
+     lesson completion are running estimates with no stored history, so the
+     report keeps saying they describe now. */
+  const reportPeriods = useMemo(
+    () =>
+      reportPeriodOptions().map((option) =>
+        option.from ? { ...option, reportLabel: `${option.reportLabel} (attempts and scores only)` } : option
+      ),
+    []
+  )
 
   const exportDetails = useMemo(() => {
     return [

@@ -35,6 +35,7 @@ import { MetricsSidebar, METRIC_GROUPS } from "@/components/institution/metrics-
 import { getInstitutionLearningStats } from "@/services/institutionLearningStatsService.js"
 import { useDepartmentOverview, useMyDepartments } from "@/hooks/use-my-department.js"
 import { ExportButton } from "@/components/commons/export-button.jsx"
+import { periodLabel as periodLabelOf, reportPeriodOptions } from "@/lib/report-periods.js"
 import {
   BarBreakdownChart,
   BeadedRadialGauge,
@@ -189,24 +190,6 @@ const GRID_LAYOUT = [
   { id: "dept-hard-topics" },
   { id: "dept-hard-assessments" },
 ]
-
-/** How many past calendar years a report can be pulled for. */
-const REPORT_YEARS = 5
-
-/** "1 January – 31 December 2026" from a pair of ISO days. */
-function periodLabelFor(from, to) {
-  if (!from && !to) return "All time"
-  const day = (iso) => {
-    const date = new Date(`${iso}T00:00:00`)
-    return Number.isNaN(date.getTime())
-      ? iso
-      : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
-  }
-  if (!from) return `Up to ${day(to)}`
-  if (!to) return `${day(from)} onwards`
-  const sameYear = from.slice(0, 4) === to.slice(0, 4)
-  return `${sameYear ? day(from).replace(/ \d{4}$/, "") : day(from)} – ${day(to)}`
-}
 
 /**
  * Everything the metrics page reads out of one learning-stats payload.
@@ -417,26 +400,14 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
      for a year or longer; the backend picks from the window's length. */
   const { monthlyTrend, readinessDistribution, spread } = derived
 
-  const periodLabel = periodLabelFor(from, to)
+  const periodLabel = periodLabelOf(from, to)
 
   /* The metrics as CSV blocks for the period on screen. The dashboard's own
      export calls this too, so one file holds the whole page. */
   const buildCsv = () => metricsSections(statsQuery.data, { periodLabel, needingSupport, comparison: periodComp })
 
   // The years a report can be pulled for, and the fetch that gets one.
-  const reportPeriods = useMemo(() => {
-    const thisYear = new Date().getFullYear()
-    return [
-      { value: "current", label: "Current view", from, to },
-      ...Array.from({ length: REPORT_YEARS }, (_, i) => thisYear - i).map((year) => ({
-        value: String(year),
-        label: String(year),
-        from: `${year}-01-01`,
-        to: `${year}-12-31`,
-      })),
-      { value: "all", label: "All time", from: undefined, to: undefined },
-    ]
-  }, [from, to])
+  const reportPeriods = useMemo(() => reportPeriodOptions({ from, to }), [from, to])
 
   const reportSections = async (period) => {
     if (!period || period.value === "current") return buildCsv()
@@ -447,7 +418,7 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
     })
     // A past year is not compared against anything, and "needing a check-in" is
     // a reading of today, so neither belongs in a report about that year.
-    return metricsSections(stats, { periodLabel: periodLabelFor(period.from, period.to) })
+    return metricsSections(stats, { periodLabel: periodLabelOf(period.from, period.to) })
   }
 
   // Let the dashboard's export include these blocks and the period they cover.
@@ -462,7 +433,7 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
           periods: reportPeriods,
           sectionsFor: reportSections,
           labelFor: (chosen) =>
-            !chosen || chosen.value === "current" ? periodLabel : periodLabelFor(chosen.from, chosen.to),
+            !chosen || chosen.value === "current" ? periodLabel : periodLabelOf(chosen.from, chosen.to),
         }
       : null
   }

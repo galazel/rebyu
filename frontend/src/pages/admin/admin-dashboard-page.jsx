@@ -20,6 +20,7 @@ import {
 import { Link } from "react-router-dom"
 import { DashboardBoard } from "@/components/commons/dashboard-board.jsx"
 import { DashboardRearrangeControls } from "@/components/commons/dashboard-rearrange-controls.jsx"
+import { reportPeriodOptions } from "@/lib/report-periods.js"
 import { ADMIN_DEFAULT } from "@/components/commons/dashboard-tile-labels.js"
 import { useDashboardLayout } from "@/hooks/use-dashboard-layout.js"
 import { Button } from "@/components/ui/button"
@@ -45,9 +46,6 @@ function money(value) {
 }
 
 const RETIRED_TILES = new Set(["admin-users", "admin-sales", "admin-pass-rate", "admin-partners"])
-
-/** How many past calendar years a report can be pulled for. */
-const REPORT_YEARS = 5
 
 const PERIODS = [
   { key: "week", label: "Week", hint: "Each day, last 7 days" },
@@ -249,19 +247,7 @@ export default function AdminDashboard() {
      -- attempts, orders, sign-ups -- and leaves head-counts, the catalog and
      live billing whole-platform; its `window` says which is which, and the
      report repeats that so no one reads a total as a year's figure. */
-  const reportPeriods = useMemo(() => {
-    const thisYear = new Date().getFullYear()
-    return [
-      { value: "current", label: "Current view" },
-      ...Array.from({ length: REPORT_YEARS }, (_, i) => thisYear - i).map((year) => ({
-        value: String(year),
-        label: String(year),
-        from: `${year}-01-01`,
-        to: `${year}-12-31`,
-      })),
-      { value: "all", label: "All time" },
-    ]
-  }, [])
+  const reportPeriods = useMemo(() => reportPeriodOptions(), [])
 
   const reportSections = async (chosen) => {
     if (!chosen || chosen.value === "current") return buildSections()

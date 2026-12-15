@@ -1,6 +1,7 @@
 import { Table } from "@/components/ui/table"
 import { useCallback, useMemo, useState } from "react"
 import { ExportButton } from "@/components/commons/export-button.jsx"
+import { periodLabel, reportPeriodOptions } from "@/lib/report-periods.js"
 import { Link, useOutletContext } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -287,30 +288,6 @@ async function dashboardReportSections(source) {
   ]
 }
 
-/** How many past calendar years a report can be pulled for. */
-const REPORT_YEARS = 5
-
-/** "1 January 2026" from an ISO day. */
-function longDay(iso) {
-  const date = new Date(`${iso}T00:00:00`)
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
-}
-
-/**
- * The period a report covers, written out: "1 January – 31 December 2026", with
- * the year said once when both ends share it.
- */
-function periodLabel(from, to) {
-  if (!from && !to) return "All time"
-  if (!from) return `Up to ${longDay(to)}`
-  if (!to) return `${longDay(from)} onwards`
-  const sameYear = from.slice(0, 4) === to.slice(0, 4)
-  const start = sameYear ? longDay(from).replace(/ \d{4}$/, "") : longDay(from)
-  return `${start} – ${longDay(to)}`
-}
-
 export default function InstitutionDashboardPage() {
   const { institution, institutionLoading, institutionError, refetchInstitution } =
     useOutletContext()
@@ -332,20 +309,7 @@ export default function InstitutionDashboardPage() {
 
   // The periods a report can be pulled for: the view on screen, each of the last
   // few years, and the whole record.
-  const reportPeriods = useMemo(() => {
-    const thisYear = new Date().getFullYear()
-    const years = Array.from({ length: REPORT_YEARS }, (_, i) => thisYear - i)
-    return [
-      { value: "current", label: "Current view", from, to },
-      ...years.map((year) => ({
-        value: String(year),
-        label: String(year),
-        from: `${year}-01-01`,
-        to: `${year}-12-31`,
-      })),
-      { value: "all", label: "All time", from: undefined, to: undefined },
-    ]
-  }, [from, to])
+  const reportPeriods = useMemo(() => reportPeriodOptions({ from, to }), [from, to])
 
   // A report for a period other than the one on screen fetches that period
   // instead, and the result is cached so a second download is instant.
