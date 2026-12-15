@@ -328,6 +328,8 @@ export default function Institutions() {
         <ExportButton
             filename="rebyu-admin-institutions"
             report="Institutions"
+            organization="Platform Administration"
+            subtitle="Partner institutions, their seats and the certifications they hold"
             details={() => [["Institutions in file", `${sortedInstitutions.length} of ${list.length}`], ["Filters", "As set on the page; every page of results"]]}
             className="w-full sm:w-auto"
             disabled={sortedInstitutions.length === 0}

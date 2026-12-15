@@ -302,6 +302,8 @@ export default function AccountDeletionRequestsPage() {
         <ExportButton
           filename="rebyu-admin-deletion-requests"
           report="Account deletion requests"
+          organization="Platform Administration"
+          subtitle="Learner-requested account deletions awaiting or given approval"
           details={() => [
             ["Requests in file", `${sortedRequests.length} of ${requests.length}`],
             ["Status filter", statusFilter],

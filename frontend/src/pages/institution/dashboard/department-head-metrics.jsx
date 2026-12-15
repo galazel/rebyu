@@ -971,6 +971,7 @@ export default function DepartmentHeadMetrics({ embedded = false, exportRef = nu
           <ExportButton
             filename="rebyu-department-metrics"
             report="Department metrics"
+            subtitle="Assessment results and learning activity across the department"
             details={() => [
               ["Department", departments.find((g) => g.departmentId === departmentId)?.departmentName],
               ["Period", periodLabel],

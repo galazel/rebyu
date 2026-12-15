@@ -198,6 +198,7 @@ export default function InstitutionLearnersPage() {
             <ExportButton
               filename="rebyu-institution-learners"
               report="Institution learners"
+              subtitle="Learners on the roster and the certifications assigned to them"
               details={() => [
                 ["Institution", institution?.institutionName],
                 ["Certification filter", certificationFilter === "all" ? "All certifications" : certificationOptions.find(([id]) => String(id) === certificationFilter)?.[1]],

@@ -488,6 +488,8 @@ export default function Learners({
         <ExportButton
             filename="rebyu-admin-learners"
             report="Learners"
+            organization="Platform Administration"
+            subtitle="Every learner account on the platform and its certification progress"
             details={() => [["Learners in file", `${sortedLearners.length} of ${list.length}`], ["Filters", "As set on the page; every page of results"]]}
             className="order-last ml-auto"
             disabled={sortedLearners.length === 0}

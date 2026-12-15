@@ -807,6 +807,8 @@ export default function AdminDashboard() {
         <ExportButton
           filename="rebyu-admin-dashboard"
           report="Platform dashboard"
+          organization="Platform Administration"
+          subtitle="Learners, institutions, content and activity across the whole platform"
           details={[["Scope", "Whole platform; administrators are not counted"]]}
           sections={buildSections}
           disabled={metricsQuery.isLoading || metricsQuery.isError || presenceQuery.isLoading}

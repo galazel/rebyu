@@ -774,6 +774,8 @@ export default function AdminSubscriptionsPage() {
           <ExportButton
             filename="rebyu-payments"
             report="Payments"
+            organization="Platform Administration"
+            subtitle="Subscription payments and their status"
             details={[["Mode", "PayMongo test mode"]]}
             sections={exportSections}
             disabled={paymentsQuery.isLoading}

@@ -241,6 +241,8 @@ export default function SafetyAlertsPage() {
         <ExportButton
           filename="rebyu-admin-safety-alerts"
           report="Safety alerts"
+          organization="Platform Administration"
+          subtitle="Alerts raised by the AI tutor's safety checks"
           details={() => [
             ["Alerts in file", `${sortedAlerts.length} of ${alerts.length}`],
             ["Status filter", statusFilter],

@@ -634,6 +634,7 @@ export default function DepartmentHeadOverviewPage() {
         <ExportButton
           filename="rebyu-department-dashboard"
           report="Department dashboard"
+          subtitle="Learner progress, alerts and activity across the department"
           details={() => [
             ["Department", overview.departmentName],
             ["Metrics period", metricsExport.current?.period ?? "All time"],

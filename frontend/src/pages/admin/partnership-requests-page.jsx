@@ -230,6 +230,8 @@ export default function PartnershipRequests() {
         <ExportButton
           filename="rebyu-admin-partnership-requests"
           report="Partnership requests"
+          organization="Platform Administration"
+          subtitle="Institution partnership requests and their status"
           details={() => [["Requests in file", `${sorted.length} of ${requests.length}`], ["Status filter", statusFilter]]}
           className="w-full sm:w-auto"
           disabled={sorted.length === 0}

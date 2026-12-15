@@ -1293,7 +1293,10 @@ export default function LearnerProgressPage() {
 
           <ExportButton
             filename={`rebyu-learner-progress-${selectedCertificationId || "all"}`}
-            report="Learner progress analytics"
+            report="Learner progress report"
+            organization={student.name || "Learner progress"}
+            organizationNote={[student.institution, student.department].filter(Boolean).join(" · ")}
+            subtitle="Mastery, assessment results and study activity for this certification"
             details={exportDetails}
             disabled={!analytics}
             sections={async () => {

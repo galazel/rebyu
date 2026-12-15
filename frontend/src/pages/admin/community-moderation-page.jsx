@@ -324,6 +324,8 @@ export default function CommunityModeration() {
         <ExportButton
           filename="rebyu-admin-community-reports"
           report="Community reports"
+          organization="Platform Administration"
+          subtitle="Reported community posts and the action taken on each"
           details={() => [
             ["Reports in file", `${sortedReports.length} of ${allReports.length}`],
             ["Status filter", statusFilter],

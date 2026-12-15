@@ -175,6 +175,7 @@ function InvoiceList() {
           <ExportButton
             filename="rebyu-institution-invoices"
             report="Invoices"
+            subtitle="Issued invoices and their settlement status"
             details={[["Invoices in file", invoices.length]]}
             disabled={invoices.length === 0}
             sections={() => [tableFromObjects("Invoices", invoices, { omit: ["items"] }),
