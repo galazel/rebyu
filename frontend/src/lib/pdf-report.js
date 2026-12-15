@@ -166,6 +166,52 @@ function renderDetails(rows) {
 }
 
 /**
+ * The document title, which is also the filename the print dialog suggests.
+ *
+ * "Save as PDF" offers the page title, so a vague one lands in the reader's
+ * downloads as another "Report.pdf". This names the organization, the report
+ * and the period it covers, and ends in the date it was produced, so two
+ * reports pulled on different days sit side by side instead of overwriting one
+ * another. Characters a file system will not take are dropped.
+ */
+export function documentTitle({ report, organization, period, now = new Date() }) {
+  const parts = ["REBYU", organization, report, period]
+    .map((part) => String(part ?? "").trim())
+    .filter(Boolean)
+  // A period that is already a year stands alone; a date range is too long for
+  // a filename, so it is reduced to the year or years it spans.
+  parts.push(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`)
+  return parts
+    .join(" - ")
+    // Windows refuses \ / : * ? " < > | ; the rest is tidied so the name reads
+    // as one line without doubled or trailing separators.
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\s+/g, " ")
+    .replace(/(\s-\s)+$/, "")
+    .trim()
+    .slice(0, 180)
+}
+
+/** The "Period covered" line an export's About block carries, if any. */
+function periodCoveredOf(blocks) {
+  const about = (blocks ?? [])[0]
+  if (!about?.title?.toLowerCase().includes("about")) return ""
+  const row = (about.rows ?? []).find(
+      ([label]) => String(label).trim().toLowerCase().startsWith("period"))
+  return row ? String(row[1] ?? "") : ""
+}
+
+/** The years a period line spans, for a filename: "2026", or "2025-2026". */
+function periodForName(value) {
+  const years = String(value ?? "").match(/\b(19|20)\d{2}\b/g)
+  if (!years || years.length === 0) return ""
+  const first = years[0]
+  const last = years[years.length - 1]
+  return first === last ? first : `${first}-${last}`
+}
+
+/**
  * The whole document. `blocks` are the export's sections, the first of which is
  * the "About this export" block -- it becomes the report-details panel rather
  * than a numbered section.
@@ -185,6 +231,8 @@ export function buildReportHtml({
   const body = (aboutRows.length ? sections : blocks).filter(Boolean)
 
   // "Report" and "Exported at" are already the title block and the Generated row.
+  const periodCovered = periodCoveredOf(blocks)
+
   const skip = new Set(["report", "exported at"])
   const detailRows = [
     ...aboutRows.filter(([label]) => !skip.has(String(label).trim().toLowerCase())),
@@ -196,7 +244,7 @@ export function buildReportHtml({
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${escapeHtml(report)} — ${escapeHtml(organization || "REBYU")}</title>
+<title>${escapeHtml(documentTitle({ report, organization, period: periodForName(periodCovered), now }))}</title>
 <style>
   @page { size: ${PAPER[paper] ?? PAPER.a4} portrait; margin: 16mm 13mm 14mm; }
 
@@ -350,17 +398,28 @@ export function buildReportHtml({
  * "Save as PDF". The document is printed from a hidden same-origin frame so the
  * dashboard behind it is untouched, and the frame is cleaned up afterwards.
  */
-export function printReportHtml(html, { onDone } = {}) {
+export function printReportHtml(html, { onDone, filename } = {}) {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe")
     frame.setAttribute("aria-hidden", "true")
     frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;"
     document.body.appendChild(frame)
 
+    /* "Save as PDF" names the file after the TOP-LEVEL page, not the frame
+       being printed -- so every report arrived as REBYU.pdf, whatever the
+       frame's own title said. The tab is renamed for as long as the dialog is
+       open and put back afterwards. The frame keeps its own title, which is
+       what the running header along the top of each page shows. */
+    const tabTitle = document.title
+    if (filename) {
+      document.title = filename
+    }
+
     let settled = false
     const finish = (error) => {
       if (settled) return
       settled = true
+      document.title = tabTitle
       // Chrome fires afterprint as the dialog closes; the frame must outlive the
       // dialog itself, so it is removed a moment later.
       setTimeout(() => frame.remove(), 1000)
@@ -412,6 +471,14 @@ export function printReportHtml(html, { onDone } = {}) {
 export async function downloadPdfReport(options) {
   const now = options?.now ?? new Date()
   const reference = options?.reference ?? referenceNumber(options?.report ?? "Report", now, options?.refPrefix)
-  await printReportHtml(buildReportHtml({ ...options, now, reference }))
+  const html = buildReportHtml({ ...options, now, reference })
+  // The same name the document carries, so the saved file matches the report.
+  const filename = documentTitle({
+    report: options?.report,
+    organization: options?.organization,
+    period: periodForName(periodCoveredOf(options?.blocks)),
+    now,
+  })
+  await printReportHtml(html, { filename })
   return reference
 }
