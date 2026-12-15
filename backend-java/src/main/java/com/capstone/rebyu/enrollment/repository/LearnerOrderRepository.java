@@ -29,13 +29,12 @@ public interface LearnerOrderRepository extends JpaRepository<LearnerOrder, Long
             @org.springframework.data.repository.query.Param("status") LearnerOrder.Status status,
             @org.springframework.data.repository.query.Param("since") java.time.LocalDateTime since);
 
-    /* Orders settled inside a window. A null bound is left open, so the one
-       query serves "all time", "since" and "between" alike. */
+    /* Orders settled inside a window. Both bounds are always real timestamps:
+       the caller widens an absent one to a sentinel, because Hibernate cannot
+       reliably infer the type of a parameter written as `:p IS NULL`. */
     @org.springframework.data.jpa.repository.Query("""
             SELECT SUM(o.totalAmount) FROM LearnerOrder o
-            WHERE o.status = :status
-              AND (:from IS NULL OR o.paidAt >= :from)
-              AND (:to IS NULL OR o.paidAt < :to)
+            WHERE o.status = :status AND o.paidAt >= :from AND o.paidAt < :to
             """)
     java.math.BigDecimal sumTotalAmountByStatusPaidBetween(
             @org.springframework.data.repository.query.Param("status") LearnerOrder.Status status,
@@ -44,9 +43,7 @@ public interface LearnerOrderRepository extends JpaRepository<LearnerOrder, Long
 
     @org.springframework.data.jpa.repository.Query("""
             SELECT COUNT(o) FROM LearnerOrder o
-            WHERE o.status = :status
-              AND (:from IS NULL OR o.paidAt >= :from)
-              AND (:to IS NULL OR o.paidAt < :to)
+            WHERE o.status = :status AND o.paidAt >= :from AND o.paidAt < :to
             """)
     long countByStatusPaidBetween(
             @org.springframework.data.repository.query.Param("status") LearnerOrder.Status status,
@@ -55,9 +52,7 @@ public interface LearnerOrderRepository extends JpaRepository<LearnerOrder, Long
 
     @org.springframework.data.jpa.repository.Query("""
             SELECT o FROM LearnerOrder o
-            WHERE o.status = :status
-              AND (:from IS NULL OR o.paidAt >= :from)
-              AND (:to IS NULL OR o.paidAt < :to)
+            WHERE o.status = :status AND o.paidAt >= :from AND o.paidAt < :to
             ORDER BY o.paidAt DESC
             """)
     java.util.List<LearnerOrder> findPaidBetween(

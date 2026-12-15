@@ -339,7 +339,7 @@ public class AdminMetricsService {
 
     private List<PaymentDto> recentPayments(LocalDateTime from, LocalDateTime to) {
         return orderRepository
-                .findPaidBetween(LearnerOrder.Status.completed, from, to,
+                .findPaidBetween(LearnerOrder.Status.completed, startOr(from), endOr(to),
                         org.springframework.data.domain.PageRequest.of(0, 8))
                 .stream()
                 .map(order -> new PaymentDto(
@@ -441,15 +441,31 @@ public class AdminMetricsService {
         return sql.toString();
     }
 
+    /* An absent bound becomes a sentinel rather than a null: Hibernate cannot
+       reliably type a parameter written as `:p IS NULL`, and the dashboard's
+       own call has no bounds at all. The range stays wide enough to hold every
+       row a timestamp column can carry. */
+    private static final LocalDateTime WIDE_START = LocalDateTime.of(1970, 1, 1, 0, 0);
+    private static final LocalDateTime WIDE_END = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+
+    private static LocalDateTime startOr(LocalDateTime from) {
+        return from == null ? WIDE_START : from;
+    }
+
+    private static LocalDateTime endOr(LocalDateTime to) {
+        return to == null ? WIDE_END : to;
+    }
+
     private SalesMetrics sales(LocalDateTime from, LocalDateTime to) {
         // Live subscriptions and licences are a reading of now: a window cannot
         // move them, so they stay whole-platform counts.
         return new SalesMetrics(
                 money(orderRepository.sumTotalAmountByStatusPaidBetween(
-                        LearnerOrder.Status.completed, from, to)),
+                        LearnerOrder.Status.completed, startOr(from), endOr(to))),
                 money(orderRepository.sumTotalAmountByStatusSince(
                         LearnerOrder.Status.completed, LocalDateTime.now().minusDays(30))),
-                orderRepository.countByStatusPaidBetween(LearnerOrder.Status.completed, from, to),
+                orderRepository.countByStatusPaidBetween(
+                        LearnerOrder.Status.completed, startOr(from), endOr(to)),
                 orderRepository.countByStatus(LearnerOrder.Status.pending),
                 subscriptionRepository.countByStatusIn(LIVE_BILLING),
                 licenseRepository.countByLicenseStatusIn(LIVE_BILLING));
