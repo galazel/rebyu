@@ -278,11 +278,6 @@ async function dashboardReportSections(source) {
       ]),
     },
     {
-      title: "Activity over time",
-      columns: ["Period", "Active learners", "Graded attempts", "Lessons completed"],
-      rows: (dashboard.trend ?? []).map((point) => [point.bucket, point.activeLearners, point.gradedAttempts, point.lessonsCompleted]),
-    },
-    {
       title: "Recent learner invitations (grouped by learner)",
       columns: ["Email", "Certification invitations", "Latest invitation status", "Latest invitation sent"],
       rows: recentInvitations.map((invitation) => [
